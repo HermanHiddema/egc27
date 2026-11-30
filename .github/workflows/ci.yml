@@ -143,6 +143,13 @@ jobs:
           chrome-version: "157"
           install-chromedriver: true
 
+      - name: Allow Chrome to use its sandbox
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile ci-chrome %s flags=(unconfined) {\n  userns,\n}\n' "$CHROME_PATH" > "$RUNNER_TEMP/ci-chrome"
+          sudo apparmor_parser -r "$RUNNER_TEMP/ci-chrome"
+
       - name: Run System Tests
         env:
           RAILS_ENV: test
