@@ -22,7 +22,7 @@
       <div>
         <%= f.label :password, "New password", class: "block text-sm font-medium text-neutral-700 mb-2" %>
         <%= f.password_field :password, autocomplete: "new-password", class: "block w-full border border-neutral-300 rounded-lg px-4 py-2 text-neutral-900 focus:outline-none focus:ring-2 focus:ring-brand-blue-500 focus:border-brand-blue-500" %>
-        <% if resource.password_set? %>
+        <% if resource.encrypted_password_in_database.present? %>
           <p class="text-sm text-neutral-600 mt-2">Leave blank if you don't want to change it.</p>
         <% else %>
           <p class="text-sm text-neutral-600 mt-2">You do not have a password yet. Set one here to enable password sign-in.</p>
@@ -37,7 +37,7 @@
         <%= f.password_field :password_confirmation, autocomplete: "new-password", class: "block w-full border border-neutral-300 rounded-lg px-4 py-2 text-neutral-900 focus:outline-none focus:ring-2 focus:ring-brand-blue-500 focus:border-brand-blue-500" %>
       </div>
 
-      <% if resource.password_set? %>
+      <% if resource.encrypted_password_in_database.present? %>
         <div>
           <%= f.label :current_password, "Current password *", class: "block text-sm font-medium text-neutral-700 mb-2" %>
           <%= f.password_field :current_password, autocomplete: "current-password", class: "block w-full border border-neutral-300 rounded-lg px-4 py-2 text-neutral-900 focus:outline-none focus:ring-2 focus:ring-brand-blue-500 focus:border-brand-blue-500" %>

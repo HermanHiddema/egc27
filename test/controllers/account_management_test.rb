@@ -69,6 +69,31 @@ class AccountManagementTest < ActionDispatch::IntegrationTest
     assert updated_user.valid_password?("newpassword123")
   end
 
+  test "password change retry requires the current password" do
+    user = users(:one)
+    sign_in user
+
+    patch user_registration_path, params: {
+      user: { password: "short", password_confirmation: "short", current_password: "password123" }
+    }
+    assert_response :unprocessable_entity
+    assert_select "input[name='user[current_password]']", count: 1
+    assert user.reload.valid_password?("password123")
+
+    patch user_registration_path, params: {
+      user: { password: "newpassword123", password_confirmation: "newpassword123" }
+    }
+    assert_response :unprocessable_entity
+    assert_select "input[name='user[current_password]']", count: 1
+    assert user.reload.valid_password?("password123")
+
+    patch user_registration_path, params: {
+      user: { password: "newpassword123", password_confirmation: "newpassword123", current_password: "password123" }
+    }
+    assert_response :redirect
+    assert user.reload.valid_password?("newpassword123")
+  end
+
   test "passwordless user can set an initial password without current password" do
     user = User.create!(
       email: "passwordless@example.com",
@@ -85,6 +110,14 @@ class AccountManagementTest < ActionDispatch::IntegrationTest
     assert_select "input[name='user[password_confirmation]']"
     assert_select "input[name='user[current_password]']", count: 0
     assert_match "You do not have a password yet. Set one here to enable password sign-in.", response.body
+    assert_select "p", text: "At least #{User.password_length.min} characters"
+
+    patch user_registration_path, params: {
+      user: { password: "short", password_confirmation: "short" }
+    }
+    assert_response :unprocessable_entity
+    assert_select "input[name='user[current_password]']", count: 0
+    assert_not user.reload.password_set?
 
     patch user_registration_path, params: {
       user: {

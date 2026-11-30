@@ -1,5 +1,5 @@
 <div class="container-wide py-12">
-  <% if resource.password_set? %>
+  <% if resource.encrypted_password_in_database.present? %>
     <!-- Standard edit form for existing users -->
     <div class="mb-6">
   <%= link_to "← Back", root_path, class: "text-brand-blue-600 hover:text-brand-red-600 transition" %>
@@ -86,7 +86,7 @@
                 autocomplete: "new-password",
                 placeholder: "Enter a strong password",
                 class: "w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-brand-blue-600 focus:border-brand-blue-600" %>
-            <p class="text-sm text-gray-600 mt-2">At least 6 characters</p>
+            <p class="text-sm text-gray-600 mt-2">At least <%= resource.class.password_length.min %> characters</p>
           </div>
 
           <div>
