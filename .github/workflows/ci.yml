@@ -135,9 +135,25 @@ jobs:
         with:
           bundler-cache: true
 
+      # Capybara 3.40's storage reset is incompatible with Chrome 158.
+      - name: Set up Chrome
+        id: chrome
+        uses: browser-actions/setup-chrome@v2.2.0
+        with:
+          chrome-version: "157"
+          install-chromedriver: true
+
+      - name: Allow Chrome to use its sandbox
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile ci-chrome %s flags=(unconfined) {\n  userns,\n}\n' "$CHROME_PATH" > "$RUNNER_TEMP/ci-chrome"
+          sudo apparmor_parser -r "$RUNNER_TEMP/ci-chrome"
+
       - name: Run System Tests
         env:
           RAILS_ENV: test
+          SE_BROWSER_PATH: ${{ steps.chrome.outputs.chrome-path }}
           POSTGRES_HOST: 127.0.0.1
           POSTGRES_PORT: 5432
           POSTGRES_USER: postgres

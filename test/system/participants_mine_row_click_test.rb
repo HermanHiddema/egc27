@@ -16,12 +16,15 @@ class ParticipantsMineRowClickTest < ApplicationSystemTestCase
     assert_current_path participant_path(participant)
 
     visit mine_participants_path
+    original_size = page.current_window.size
     page.current_window.resize_to(375, 812)
 
     participant = participants(:three)
     participant_name = "#{participant.first_name} #{participant.last_name}"
     find_clickable_row(participant_name).find("td:nth-child(3)").click
     assert_current_path participant_path(participant)
+  ensure
+    page.current_window.resize_to(*original_size) if original_size
   end
 
   private
