@@ -66,13 +66,13 @@ class ParticipantsControllerTest < ActionDispatch::IntegrationTest
 
   test "participant pages display the effective status without editing controls" do
     participant = participants(:one)
-    participant.update!(admin_status: "needs_refund")
+    participant.update!(admin_status: "canceled")
     sign_in users(:one)
     get mine_participants_path
-    assert_select "tr.participant-row", text: /Alice Smith.*Awaiting refund/m
+    assert_select "tr.participant-row", text: /Alice Smith.*Canceled/m
     get participant_path(participant)
     assert_select "dt", text: "Status" do
-      assert_select "+ dd", text: "Needs refund"
+      assert_select "+ dd", text: "Canceled"
     end
     assert_select "select[name='participant[admin_status]']", count: 0
   end

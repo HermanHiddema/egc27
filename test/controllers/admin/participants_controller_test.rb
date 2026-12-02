@@ -376,7 +376,7 @@ class Admin::ParticipantsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Bob Jones", response.body
     assert_no_match participants(:four).email, response.body
 
-    get admin_participants_path(status: "user_confirmed", sort: "status")
+    get admin_participants_path(status: "email_confirmed", sort: "status")
     assert_match "Bob Jones", response.body
     assert_match participants(:four).email, response.body
     assert_select "tbody tr", text: /Bob Jones.*Email confirmed/m
@@ -389,7 +389,7 @@ class Admin::ParticipantsControllerTest < ActionDispatch::IntegrationTest
 
   test "admin can filter by status confirmed" do
     sign_in users(:admin)
-    get admin_participants_path(status: "user_confirmed")
+    get admin_participants_path(status: "email_confirmed")
 
     assert_response :success
     # Alice is confirmed without a completed payment
@@ -423,13 +423,18 @@ class Admin::ParticipantsControllerTest < ActionDispatch::IntegrationTest
 
   test "non admins cannot set or clear an override" do
     participant = participants(:one)
-    participant.update!(admin_status: "needs_refund")
+    participant.update!(admin_status: "canceled")
     sign_in users(:one)
     patch admin_participant_path(participant), params: { participant: { admin_status: "" } }
     assert_redirected_to root_path
-    assert_equal "needs_refund", participant.reload.admin_status
-    patch participant_path(participant), params: { participant: { admin_status: "ticket_refunded" } }
-    assert_equal "needs_refund", participant.reload.admin_status
+    assert_equal "canceled", participant.reload.admin_status
+    patch participant_path(participant), params: { participant: { admin_status: "" } }
+    assert_equal "canceled", participant.reload.admin_status
+    participant.update!(admin_status: nil)
+    patch admin_participant_path(participant), params: { participant: { admin_status: "canceled" } }
+    assert_nil participant.reload.admin_status
+    patch participant_path(participant), params: { participant: { admin_status: "canceled" } }
+    assert_nil participant.reload.admin_status
   end
 
   test "admin can sort by email ascending" do
@@ -442,8 +447,8 @@ class Admin::ParticipantsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "admin can sort by status" do
-    participants(:one).update!(admin_status: "needs_refund")
-    participants(:two).update!(admin_status: "ticket_refunded")
+    participants(:one).update!(admin_status: "canceled")
+    participants(:two).update!(admin_status: "canceled")
     sign_in users(:admin)
     get admin_participants_path(sort: "status", direction: "asc")
     assert_response :success
