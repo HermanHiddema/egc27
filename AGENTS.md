@@ -160,3 +160,5 @@ When the user expresses a new coding/UI/process preference in chat:
 - Use a light-blue outstanding Order banner with an alert icon and a red-on-light-red badge; right-align the “<count> unpaid” badge in the User menu, and place the blue My Orders filter button on the right.
 - Make each My Orders overview card clickable to open its Order, while preserving links and payment controls inside it.
 - Give link-like button actions, including Dismiss and Sign out, a pointer cursor.
+- Allow owners to edit Visitor attendance and age group; keep these fields locked for Players and prevent owners from changing participant type.
+- Show the participant's name prominently on their edit form without making it editable.

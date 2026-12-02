@@ -144,7 +144,9 @@ class ParticipantsController < ApplicationController
   end
 
   def participant_profile_params
-    params.require(:participant).permit(:gender, :country, :club, :image_use_consent)
+    attributes = [:gender, :country, :club, :image_use_consent]
+    attributes.concat([:age_group, :attendance_option]) if @participant.visitor?
+    params.require(:participant).permit(*attributes)
   end
 
   # True when a signed-in (already confirmed) user is registering a participant
