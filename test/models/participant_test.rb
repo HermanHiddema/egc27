@@ -566,14 +566,14 @@ class ParticipantTest < ActiveSupport::TestCase
     participant = participants(:unconfirmed)
     assert_equal "unconfirmed", participant.status
     participant.user.update_column(:confirmed_at, Time.current)
-    assert_equal "user_confirmed", participant.reload.status
+    assert_equal "email_confirmed", participant.reload.status
     participant.user.update_column(:confirmed_at, nil)
     payment = payments(:paid_payment)
     payment.update_column(:order_id, participant.order.id)
     assert_equal "paid", participant.reload.status
     participant.participant_tickets.sole.update_column(:invalidated_at, Time.current)
     assert_equal "unconfirmed", participant.reload.status
-    assert_equal "user_confirmed", participants(:visitor_one).status
+    assert_equal "email_confirmed", participants(:visitor_one).status
   end
 
   test "unpaid and unsuccessful payments do not confer paid status" do
@@ -581,7 +581,7 @@ class ParticipantTest < ActiveSupport::TestCase
     payment = payments(:open_payment)
     %w[open pending failed canceled expired].each do |state|
       payment.update_column(:status, state)
-      assert_equal "user_confirmed", participant.reload.status
+      assert_equal "email_confirmed", participant.reload.status
     end
     payment.update_column(:status, "paid")
     assert_equal "paid", participant.reload.status
@@ -599,7 +599,7 @@ class ParticipantTest < ActiveSupport::TestCase
     assert_equal before, [ticket.reload.attributes, ticket.order.reload.attributes, payment.reload.attributes, participant.can_purchase_ticket?]
     payment.update_columns(amount_refunded_cents: 5000, amount_charged_back_cents: 5000)
     participant.user.update_column(:confirmed_at, nil)
-    assert_equal "participation_canceled", participant.reload.status
+    assert_equal "canceled", participant.reload.status
     participant.update!(admin_status: nil)
     assert_equal "paid", participant.reload.status
     assert_not participant.update(admin_status: "paid")
@@ -610,7 +610,7 @@ class ParticipantTest < ActiveSupport::TestCase
     participant.update_column(:participant_type, "player")
     assert_empty participant.participant_tickets
     assert_no_difference ["ParticipantTicket.count", "Order.count", "Product.count", "Payment.count"] do
-      participant.update!(admin_status: "ticket_refunded")
+      participant.update!(admin_status: "canceled")
       participant.update!(admin_status: nil)
     end
   end

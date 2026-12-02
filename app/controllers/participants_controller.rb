@@ -15,7 +15,7 @@ class ParticipantsController < ApplicationController
     @sort = permitted_sort
     @direction = permitted_direction
 
-    visible_participants = sorted_participants(participants).select { |participant| participant.status.in?(%w[user_confirmed paid]) }
+    visible_participants = sorted_participants(participants).select { |participant| participant.status.in?(%w[email_confirmed paid]) }
     @countries = visible_participants.filter_map { |participant| participant.country.presence }.uniq.sort
     @participants = @country_filter.present? ? visible_participants.select { |participant| participant.country == @country_filter } : visible_participants
   end

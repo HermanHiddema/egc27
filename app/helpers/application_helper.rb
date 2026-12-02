@@ -13,8 +13,8 @@ module ApplicationHelper
 
   ADMIN_PARTICIPANT_PAYMENT_STATUSES = %w[Visitor Unpaid Paid Reversed].freeze
   ADMIN_PARTICIPANT_STATUS_LABELS = {
-    "unconfirmed" => "Unconfirmed", "user_confirmed" => "Email confirmed", "paid" => "Valid ticket",
-    "needs_refund" => "Refund pending", "ticket_refunded" => "Ticket refunded", "participation_canceled" => "Participation canceled"
+    "unconfirmed" => "Unconfirmed", "email_confirmed" => "Email confirmed", "paid" => "Valid ticket",
+    "canceled" => "Canceled"
   }.freeze
 
   def admin_participant_status_label(status)
@@ -50,9 +50,8 @@ module ApplicationHelper
   end
 
   def participant_my_status_label(status)
-    { "unconfirmed" => "Unconfirmed", "user_confirmed" => "No paid ticket", "paid" => "Paid ticket",
-      "needs_refund" => "Awaiting refund", "ticket_refunded" => "Refunded ticket",
-      "participation_canceled" => "Canceled" }.fetch(status)
+    { "unconfirmed" => "Unconfirmed", "email_confirmed" => "No paid ticket", "paid" => "Paid ticket",
+      "canceled" => "Canceled" }.fetch(status)
   end
 
   def order_payment_status(order)
@@ -328,9 +327,9 @@ module ApplicationHelper
   def participant_status_badge_class(status)
     case status
     when "paid" then "bg-green-100 text-green-800"
-    when "user_confirmed" then "bg-blue-100 text-blue-800"
+    when "email_confirmed" then "bg-blue-100 text-blue-800"
     when "unconfirmed" then "bg-yellow-100 text-yellow-800"
-    when "needs_refund", "ticket_refunded", "participation_canceled" then "bg-red-100 text-red-800"
+    when "canceled" then "bg-red-100 text-red-800"
     else "bg-neutral-100 text-neutral-800"
     end
   end

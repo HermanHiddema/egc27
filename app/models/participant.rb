@@ -44,8 +44,8 @@
 #  fk_rails_...  (user_id => users.id)
 #
 class Participant < ApplicationRecord
-  ADMIN_STATUSES = %w[needs_refund ticket_refunded participation_canceled].freeze
-  STATUSES = (%w[unconfirmed user_confirmed paid] + ADMIN_STATUSES).freeze
+  ADMIN_STATUSES = %w[canceled].freeze
+  STATUSES = (%w[unconfirmed email_confirmed paid] + ADMIN_STATUSES).freeze
 
   PARTICIPANT_TYPES = %w[player visitor].freeze
   GENDERS = %w[male female non_binary prefer_not_to_say].freeze
@@ -319,7 +319,7 @@ class Participant < ApplicationRecord
 
   def automatic_status
     return "paid" if valid_admission?
-    return "user_confirmed" if confirmed?
+    return "email_confirmed" if confirmed?
 
     "unconfirmed"
   end
@@ -333,9 +333,8 @@ class Participant < ApplicationRecord
   end
 
   def self.status_label(status)
-    { "unconfirmed" => "Unconfirmed", "user_confirmed" => "User confirmed", "paid" => "Paid",
-      "needs_refund" => "Needs refund", "ticket_refunded" => "Ticket refunded",
-      "participation_canceled" => "Participation canceled" }.fetch(status) { status.to_s.humanize }
+    { "unconfirmed" => "Unconfirmed", "email_confirmed" => "Email confirmed", "paid" => "Paid",
+      "canceled" => "Canceled" }.fetch(status) { status.to_s.humanize }
   end
 
   def visitor?
