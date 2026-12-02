@@ -110,15 +110,12 @@ class Admin::OrdersController < ApplicationController
 
     query = params[:q].to_s.strip
     prefix = "#{ActiveRecord::Base.sanitize_sql_like(query)}%"
-    paid_participant_ids = ParticipantTicket.eligible_for_registration_status.joins(product: { order: :payments })
-      .merge(Payment.completed).select(:participant_id)
     basket_participant_ids = ParticipantTicket.joins(:product).where(products: { order_id: @order.id }).select(:participant_id)
-    scope = Participant.includes(:user).where(participant_type: "player")
-      .where.not(id: paid_participant_ids)
+    scope = Participant.includes(:user, participant_tickets: { product: { order: [:payments, :products] } }).where(participant_type: "player")
       .where.not(id: basket_participant_ids)
       .where("first_name ILIKE :prefix OR last_name ILIKE :prefix OR CONCAT_WS(' ', first_name, last_name) ILIKE :prefix", prefix: prefix)
     scope = scope.where(user_id: @order.user_id) unless @order.user.admin?
-    matches = scope.order(:last_name, :first_name, :id).limit(10).map do |participant|
+    matches = scope.order(:last_name, :first_name, :id).reject(&:valid_admission?).first(10).map do |participant|
       { id: participant.id, label: "#{participant.first_name} #{participant.last_name} · #{participant.user.email}" }
     end
     render json: matches

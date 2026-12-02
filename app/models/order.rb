@@ -160,6 +160,13 @@ class Order < ApplicationRecord
     total_cents
   end
 
+  def fully_refunded?
+    total = display_total_cents
+    return false unless total.positive?
+
+    payments.to_a.any? { |payment| payment.paid? && payment.amount_refunded_cents == total }
+  end
+
   def products_for_display
     product_records = products.to_a
     if product_records.any? { |product| !product.association(:productable).loaded? }

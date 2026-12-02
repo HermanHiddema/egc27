@@ -60,6 +60,19 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_equal participant, order.products.sole.productable.participant
   end
 
+  test "a participant can add a replacement ticket after a full refund" do
+    participant = participants(:two)
+    payments(:paid_payment).update!(amount_refunded_cents: participant.order.total_cents)
+    sign_in users(:two)
+    get new_participant_order_path
+    assert_response :success
+    assert_match participant.first_name, response.body
+    assert_difference "ParticipantTicket.count", 1 do
+      post add_participant_order_path, params: { participant_id: participant.uuid }
+    end
+    assert_redirected_to order_path
+  end
+
   test "invalid ticket additions do not leave an empty draft" do
     sign_in users(:one)
 

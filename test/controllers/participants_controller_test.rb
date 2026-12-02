@@ -29,14 +29,14 @@ class ParticipantsControllerTest < ActionDispatch::IntegrationTest
     assert_match "Bob Jones", response.body
   end
 
-  test "participants index shows paid participants whose payment was refunded" do
+  test "participants index excludes participants whose payment was fully refunded" do
     participants(:two).payments.update_all(status: "paid", amount_refunded_cents: 5_000)
 
     get participants_path
 
     assert_response :success
     assert_match "Alice Smith", response.body
-    assert_match "Bob Jones", response.body
+    assert_no_match "Bob Jones", response.body
   end
 
   test "mine requires authentication" do

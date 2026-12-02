@@ -297,7 +297,7 @@ class PaymentsControllerTest < ActionDispatch::IntegrationTest
     payment.reload
     assert_equal "paid", payment.status
     assert payment.participant.reload.paid?
-    assert_equal "paid", payment.participant.status
+    assert_equal "canceled", payment.participant.status
   ensure
     Mollie::Payment.define_singleton_method(:get, &original)
   end

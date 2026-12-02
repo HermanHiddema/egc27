@@ -1,6 +1,22 @@
 require "test_helper"
 
 class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
+  test "admin selection and addition allow refunded tickets but exclude valid tickets" do
+    participant = participants(:two)
+    draft = users(:two).orders.create!(status: "draft")
+    sign_in users(:admin)
+    get participants_admin_order_path(draft), params: { q: participant.first_name }
+    assert_empty response.parsed_body
+    payments(:paid_payment).update!(amount_refunded_cents: participant.order.total_cents)
+    participant.update!(admin_status: "canceled")
+    get participants_admin_order_path(draft), params: { q: participant.first_name }
+    assert_includes response.parsed_body.map { |item| item["id"] }, participant.id
+    assert_difference "ParticipantTicket.count", 1 do
+      post add_participant_admin_order_path(draft), params: { participant_id: participant.id }
+    end
+    assert_redirected_to edit_admin_order_path(draft)
+  end
+
   test "order products link to participant ticket and participant details" do
     sign_in users(:admin)
     ticket = participant_tickets(:three)

@@ -11,7 +11,7 @@ class Admin::ParticipantsController < ApplicationController
     return redirect_to edit_admin_participant_path(@participant), alert: "Only players can purchase a ticket." unless @participant.player?
     return redirect_to edit_admin_participant_path(@participant), alert: "This participant already has a valid paid ticket." if @participant.valid_admission?
 
-    orders = @participant.participant_tickets.where(invalidated_at: nil).joins(product: :order).where(orders: { cancelled_at: nil }).includes(product: { order: :payments }).map { |ticket| ticket.order }.compact.uniq.select { |order| !order.payments.completed.exists? }
+    orders = @participant.participant_tickets.where(invalidated_at: nil).joins(product: :order).where(orders: { cancelled_at: nil }).includes(product: { order: [:payments, :products] }).map { |ticket| ticket.order }.compact.uniq.select { |order| !order.payments.completed.exists? }
     if orders.many?
       @payment_orders = orders
       render "admin/participants/select_payment_order"
@@ -37,7 +37,7 @@ class Admin::ParticipantsController < ApplicationController
   end
 
   def index
-    participants = Participant.includes(:user, participant_tickets: { product: { order: :payments } })
+    participants = Participant.includes(:user, participant_tickets: { product: { order: [:payments, :products] } })
 
     @countries = Participant.where.not(country: [nil, ""]).distinct.order(:country).pluck(:country)
     @country_filter = params[:country].to_s.upcase.presence
@@ -73,7 +73,7 @@ class Admin::ParticipantsController < ApplicationController
   end
 
   def show
-    @participant = Participant.includes(:user, participant_tickets: { product: { order: :payments } }).find(@participant.id)
+    @participant = Participant.includes(:user, participant_tickets: { product: { order: [:payments, :products] } }).find(@participant.id)
     @tickets = @participant.participant_tickets.sort_by { |ticket| [ticket.created_at, ticket.id] }.reverse
     @valid_ticket = @tickets.find(&:valid_admission?)
   end

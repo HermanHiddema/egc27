@@ -10,7 +10,7 @@ class ParticipantsController < ApplicationController
   before_action :refuse_registration_for_existing_account, only: [:create]
 
   def index
-    participants = Participant.includes(:user, participant_tickets: { product: { order: :payments } })
+    participants = Participant.includes(:user, participant_tickets: { product: { order: [:payments, :products] } })
     @country_filter = params[:country].to_s.upcase.presence
     @sort = permitted_sort
     @direction = permitted_direction
@@ -25,7 +25,7 @@ class ParticipantsController < ApplicationController
   end
 
   def mine
-    participants = current_user.participants.includes(participant_tickets: { product: { order: :payments } })
+    participants = current_user.participants.includes(participant_tickets: { product: { order: [:payments, :products] } })
       .order(last_name: :asc, first_name: :asc, id: :asc).load
 
     if participants.one?
