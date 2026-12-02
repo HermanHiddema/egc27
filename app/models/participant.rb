@@ -325,7 +325,7 @@ class Participant < ApplicationRecord
 
   def automatic_status
     return "paid" if valid_admission?
-    return "canceled" if participant_tickets.any?(&:invalidated_by_full_refund?)
+    return "canceled" if player? && participant_tickets.any?(&:invalidated_by_full_refund?)
     return "email_confirmed" if confirmed?
 
     "unconfirmed"
