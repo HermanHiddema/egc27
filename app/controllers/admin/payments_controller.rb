@@ -47,6 +47,16 @@ class Admin::PaymentsController < ApplicationController
     @chargebacks = @payment.chargebacks.includes(:settlement).order(created_at: :desc, id: :desc)
   end
 
+  def simulate_webhook
+    return head :not_found unless Rails.env.development?
+
+    payment = Payment.find(params[:id])
+    MollieWebhookSimulator.call(payment: payment, event: params[:event], amount: params[:amount])
+    redirect_to admin_payment_path(payment), notice: "Simulated Mollie webhook processed."
+  rescue ArgumentError, ActiveRecord::RecordInvalid => e
+    redirect_to admin_payment_path(payment), alert: e.message
+  end
+
   def edit
   end
 

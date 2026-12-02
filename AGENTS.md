@@ -162,3 +162,5 @@ When the user expresses a new coding/UI/process preference in chat:
 - Give link-like button actions, including Dismiss and Sign out, a pointer cursor.
 - Allow owners to edit Visitor attendance and age group; keep these fields locked for Players and prevent owners from changing participant type.
 - Show the participant's name prominently on their edit form without making it editable.
+
+- Keep Mollie webhook simulation controls restricted to the development environment.

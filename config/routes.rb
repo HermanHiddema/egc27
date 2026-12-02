@@ -226,7 +226,9 @@ Rails.application.routes.draw do
         post :sync_egd
       end
     end
-    resources :payments, only: [:index, :show]
+    resources :payments, only: [:index, :show] do
+      post :simulate_webhook, on: :member
+    end
     resources :orders, only: [:index, :show, :new, :create, :edit, :update] do
       get :owners, on: :collection
       member do
