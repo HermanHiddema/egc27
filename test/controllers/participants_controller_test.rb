@@ -184,6 +184,7 @@ class ParticipantsControllerTest < ActionDispatch::IntegrationTest
     get edit_participant_path(participant)
 
     assert_response :success
+    assert_select "p", text: "Alice Smith"
     assert_select "select[name='participant[gender]']"
     assert_select "input[name='participant[country]'][type='hidden']"
     assert_select "input[name='participant[club]']"
@@ -191,12 +192,14 @@ class ParticipantsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name^='user[']", count: 0
     assert_select "input[type='password']", count: 0
     assert_select "select[name='participant[age_group]']", count: 0
+    assert_select "select[name='participant[attendance_option]']", count: 0
+    assert_select "select[name='participant[participant_type]']", count: 0
     assert_select "input[name='participant[first_name]']", count: 0
     assert_select "input[name='participant[rank]']", count: 0
 
     patch participant_path(participant), params: {
       user: { full_name: "Tampered Name", email: "tampered@example.com", password: "newpassword123" },
-      participant: { country: "DE", gender: "female", age_group: "50+", club: "Berlin", first_name: "Tampered", image_use_consent: "false" }
+      participant: { country: "DE", gender: "female", age_group: "50+", attendance_option: "weekend_only", participant_type: "visitor", club: "Berlin", first_name: "Tampered", image_use_consent: "false" }
     }
 
     assert_redirected_to participant_path(participant)
@@ -205,10 +208,49 @@ class ParticipantsControllerTest < ActionDispatch::IntegrationTest
     assert_not participant.user.valid_password?("newpassword123")
     assert_equal "DE", participant.reload.country
     assert_equal "18-49", participant.age_group
+    assert_equal "all_events", participant.attendance_option
+    assert_equal "player", participant.participant_type
     assert_equal "Alice", participant.first_name
     assert_equal "female", participant.gender
     assert_equal "Berlin", participant.club
     assert_not participant.image_use_consent?
+  end
+
+  test "owner can edit visitor age group and attendance but not participant type" do
+    participant = participants(:one)
+    participant.update!(participant_type: "visitor")
+    sign_in participant.user
+
+    get edit_participant_path(participant)
+
+    assert_response :success
+    assert_select "select[name='participant[age_group]'] option[value='18-49'][selected]"
+    assert_select "select[name='participant[attendance_option]'] option[value='all_events'][selected]"
+    assert_select "select[name='participant[participant_type]']", count: 0
+
+    patch participant_path(participant), params: { participant: {
+      age_group: "50+", attendance_option: "weekend_only", participant_type: "player"
+    } }
+
+    assert_redirected_to participant_path(participant)
+    participant.reload
+    assert_equal "50+", participant.age_group
+    assert_equal "weekend_only", participant.attendance_option
+    assert_equal "visitor", participant.participant_type
+  end
+
+  test "visitor edit rejects invalid age group and attendance" do
+    participant = participants(:one)
+    participant.update!(participant_type: "visitor")
+    sign_in participant.user
+
+    patch participant_path(participant), params: { participant: { age_group: "invalid", attendance_option: "invalid" } }
+
+    assert_response :unprocessable_entity
+    assert_select "select[name='participant[age_group]']"
+    assert_select "select[name='participant[attendance_option]']"
+    assert_equal "18-49", participant.reload.age_group
+    assert_equal "all_events", participant.attendance_option
   end
 
   test "show does not resolve a participant by sequential id" do
