@@ -13,8 +13,9 @@ class OrdersController < ApplicationController
   end
 
   def index
-    @orders = current_user.orders.submitted.includes(:payments, products: :productable).order(created_at: :desc, id: :desc).to_a
-    @orders.select!(&:outstanding_payment?) if params[:outstanding] == "1"
+    orders = current_user.orders.submitted
+    orders = orders.where(cancelled_at: nil).where.not(id: Payment.completed.select(:order_id)) if params[:outstanding] == "1"
+    @orders = orders.includes(:payments, products: :productable).order(created_at: :desc, id: :desc).to_a
     preload_order_display_associations(@orders)
     @display_totals = @orders.to_h do |order|
       total = if order.payment_action.in?([:pay, :retry])

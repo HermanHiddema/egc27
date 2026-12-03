@@ -60,6 +60,19 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_equal participant, order.products.sole.productable.participant
   end
 
+  test "a participant can add a replacement ticket after a full refund" do
+    participant = participants(:two)
+    payments(:paid_payment).update!(amount_refunded_cents: participant.order.total_cents)
+    sign_in users(:two)
+    get new_participant_order_path
+    assert_response :success
+    assert_match participant.first_name, response.body
+    assert_difference "ParticipantTicket.count", 1 do
+      post add_participant_order_path, params: { participant_id: participant.uuid }
+    end
+    assert_redirected_to order_path
+  end
+
   test "invalid ticket additions do not leave an empty draft" do
     sign_in users(:one)
 
@@ -302,6 +315,21 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
       assert_equal expected_total, order.payments.order(:id).last.amount_cents
       assert order.payments.order(:id).last.paid?
     end
+  end
+
+  test "outstanding order filter excludes paid and canceled orders" do
+    sign_in users(:one)
+    Payment.where(id: payments(:open_payment).id).update_all(status: "paid")
+    orders(:three).cancel!
+    outstanding = create_player_for(users(:one)).draft_ticket.order
+    outstanding.submit!
+
+    get submitted_orders_path(outstanding: 1)
+
+    assert_response :success
+    assert_select "article[data-clickable-row-url-value=?]", submitted_order_path(outstanding), count: 1
+    assert_select "article[data-clickable-row-url-value=?]", submitted_order_path(orders(:one)), count: 0
+    assert_select "article[data-clickable-row-url-value=?]", submitted_order_path(orders(:three)), count: 0
   end
 
   test "past orders loads retry prices without queries per order" do

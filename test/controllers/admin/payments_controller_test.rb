@@ -3,6 +3,14 @@ require "test_helper"
 class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
   include ActionMailer::TestHelper
 
+  def in_development_environment
+    previous_env = Rails.env
+    Rails.env = "development"
+    yield
+  ensure
+    Rails.env = previous_env
+  end
+
   def create_ticketless_participant
     participant = participants(:three).dup
     participant.uuid = SecureRandom.uuid
@@ -18,6 +26,108 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
       confirmed_total_cents: order.reload.total_cents,
       payment: { description: "Cash at the venue", payment_method: "cash", payment_date: "2026-10-15" }.merge(attributes)
     }
+  end
+
+  test "webhook simulation is unavailable outside development" do
+    sign_in users(:admin)
+    payment = payments(:paid_payment)
+    get admin_payment_path(payment)
+    assert_select "form[action=?]", simulate_webhook_admin_payment_path(payment), count: 0
+    post simulate_webhook_admin_payment_path(payment), params: { event: "refunded", amount: "50.00" }
+    assert_response :not_found
+    assert_equal 0, payment.reload.amount_refunded_cents
+  end
+
+  test "development webhook simulations update cumulative amounts and admission" do
+    sign_in users(:admin)
+    payment = payments(:paid_payment)
+    ticket = participant_tickets(:two)
+    in_development_environment do
+      get admin_payment_path(payment)
+      assert_response :success
+      assert_select "form[action=?]", simulate_webhook_admin_payment_path(payment), minimum: 1
+      post simulate_webhook_admin_payment_path(payment), params: { event: "refunded", amount: "25,00" }
+      assert_equal 2500, payment.reload.amount_refunded_cents
+      assert ticket.reload.valid_admission?
+      post simulate_webhook_admin_payment_path(payment), params: { event: "refunded", amount: "50.00" }
+      assert_equal 5000, payment.reload.amount_refunded_cents
+      assert_not ticket.reload.valid_admission?
+      assert_equal "canceled", ticket.participant.reload.status
+      post simulate_webhook_admin_payment_path(payment), params: { event: "chargebacked", amount: "10.00" }
+      assert_equal 1000, payment.reload.amount_charged_back_cents
+      assert_equal 5000, payment.amount_refunded_cents
+      assert_equal "paid", payment.status
+    end
+  end
+
+  test "development timeout is expired and invalid amounts do not modify payments" do
+    sign_in users(:admin)
+    in_development_environment do
+      payment = payments(:open_payment)
+      post simulate_webhook_admin_payment_path(payment), params: { event: "timed_out" }
+      assert_equal "expired", payment.reload.status
+      paid = payments(:paid_payment)
+      ["-1", "1.001", "51", "invalid"].each do |amount|
+        post simulate_webhook_admin_payment_path(paid), params: { event: "refunded", amount: amount }
+        assert_equal 0, paid.reload.amount_refunded_cents
+        assert flash[:alert].present?
+      end
+      post simulate_webhook_admin_payment_path(paid), params: { event: "invalid", amount: "1" }
+      assert_equal 0, paid.reload.amount_refunded_cents
+    end
+  end
+
+  test "development simulation handles Mollie payment statuses without changing its ID" do
+    sign_in users(:admin)
+    payment = payments(:open_payment)
+    original_id = payment.mollie_payment_id
+    in_development_environment do
+      %w[open pending authorized failed canceled expired paid].each do |event|
+        post simulate_webhook_admin_payment_path(payment), params: { event: event }
+        assert_redirected_to admin_payment_path(payment)
+        assert_equal event, payment.reload.status
+        assert_equal original_id, payment.mollie_payment_id
+      end
+      post simulate_webhook_admin_payment_path(payment), params: { event: "failed" }
+      assert_equal "paid", payment.reload.status
+    end
+  end
+
+  test "simulation rejects manual payments and unpaid refunds" do
+    sign_in users(:admin)
+    in_development_environment do
+      manual = payments(:manual_payment)
+      post simulate_webhook_admin_payment_path(manual), params: { event: "refunded", amount: "10" }
+      assert_equal 0, manual.reload.amount_refunded_cents
+      assert_match "Only Mollie", flash[:alert]
+      unpaid = payments(:open_payment)
+      post simulate_webhook_admin_payment_path(unpaid), params: { event: "refunded", amount: "10" }
+      assert_equal 0, unpaid.reload.amount_refunded_cents
+      assert_match "must be paid", flash[:alert]
+    end
+  end
+
+  test "webhook simulation requires admin access in development" do
+    sign_in users(:editor)
+    payment = payments(:paid_payment)
+    in_development_environment do
+      post simulate_webhook_admin_payment_path(payment), params: { event: "refunded", amount: "50" }
+      assert_redirected_to root_path
+      assert_equal 0, payment.reload.amount_refunded_cents
+    end
+  end
+
+  test "payment overview does not load products" do
+    sign_in users(:admin)
+    product_records_loaded = 0
+    subscriber = ->(_name, _start, _finish, _id, payload) do
+      product_records_loaded += payload[:record_count] if payload[:class_name] == "Product"
+    end
+
+    ActiveSupport::Notifications.subscribed(subscriber, "instantiation.active_record") { get admin_payments_path }
+
+    assert_response :success
+    assert_equal 0, product_records_loaded
   end
 
   test "unauthenticated user is redirected to sign in" do

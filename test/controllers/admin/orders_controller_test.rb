@@ -1,6 +1,43 @@
 require "test_helper"
 
 class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
+  test "admin selection and addition allow refunded tickets but exclude valid tickets" do
+    participant = participants(:two)
+    draft = users(:two).orders.create!(status: "draft")
+    sign_in users(:admin)
+    get participants_admin_order_path(draft), params: { q: participant.first_name }
+    assert_empty response.parsed_body
+    payments(:paid_payment).update!(amount_refunded_cents: participant.order.total_cents)
+    participant.update!(admin_status: "canceled")
+    get participants_admin_order_path(draft), params: { q: participant.first_name }
+    assert_includes response.parsed_body.map { |item| item["id"] }, participant.id
+    assert_difference "ParticipantTicket.count", 1 do
+      post add_participant_admin_order_path(draft), params: { participant_id: participant.id }
+    end
+    assert_redirected_to edit_admin_order_path(draft)
+  end
+
+  test "participant search continues past a batch of valid tickets" do
+    sign_in users(:admin)
+    draft = users(:admin).orders.create!(status: "draft")
+    template = participants(:two).attributes.except("id", "uuid", "egd_pin")
+    rows = 37.times.map do |index|
+      template.merge("first_name" => format("Batch%02d", index), "last_name" => "Search")
+    end
+    ids = Participant.insert_all!(rows, returning: %w[id]).rows.flatten
+    now = Time.current
+    ticket_ids = ParticipantTicket.insert_all!(ids.first(25).map { |id| { participant_id: id, created_at: now, updated_at: now } }, returning: %w[id]).rows.flatten
+    Product.insert_all!(ticket_ids.map do |id|
+      { order_id: orders(:two).id, productable_type: "ParticipantTicket", productable_id: id,
+        price_cents: 5000, created_at: now, updated_at: now }
+    end)
+
+    get participants_admin_order_path(draft), params: { q: "Batch" }, as: :json
+
+    assert_response :success
+    assert_equal ids[25, 10], response.parsed_body.map { |entry| entry.fetch("id") }
+  end
+
   test "order products link to participant ticket and participant details" do
     sign_in users(:admin)
     ticket = participant_tickets(:three)
@@ -111,6 +148,23 @@ class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "th", text: /Created/
+  end
+
+  test "status filter loads product details only for matching orders" do
+    sign_in users(:admin)
+    product_records_loaded = 0
+    subscriber = ->(_name, _start, _finish, _id, payload) do
+      product_records_loaded += payload[:record_count] if payload[:class_name] == "Product"
+    end
+
+    ActiveSupport::Notifications.subscribed(subscriber, "instantiation.active_record") do
+      get admin_orders_path, params: { status: ["paid"] }
+    end
+
+    assert_response :success
+    assert_select "a[href^=?]", admin_order_path(orders(:two)), text: "##{orders(:two).id}"
+    assert_select "a[href^=?]", admin_order_path(orders(:three)), text: "##{orders(:three).id}", count: 0
+    assert_equal 2, product_records_loaded
   end
 
   test "draft and submitted orders have distinct sections with filters in the submitted section" do

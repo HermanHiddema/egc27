@@ -601,7 +601,7 @@ class ParticipantTest < ActiveSupport::TestCase
     participant.user.update_column(:confirmed_at, nil)
     assert_equal "canceled", participant.reload.status
     participant.update!(admin_status: nil)
-    assert_equal "paid", participant.reload.status
+    assert_equal "canceled", participant.reload.status
     assert_not participant.update(admin_status: "paid")
   end
 
@@ -617,7 +617,7 @@ class ParticipantTest < ActiveSupport::TestCase
 
   test "preloaded status matches normal status without additional queries" do
     expected = Participant.includes(:user).index_by(&:id).transform_values(&:status)
-    loaded = Participant.includes(:user, participant_tickets: { product: { order: :payments } }).to_a
+    loaded = Participant.includes(:user, participant_tickets: { product: { order: [:payments, :products] } }).to_a
     assert_no_queries do
       loaded.each { |participant| assert_equal expected.fetch(participant.id), participant.status }
     end

@@ -40,11 +40,19 @@ class ParticipantTicket < ApplicationRecord
     ticket_order = association(:product).loaded? ? product&.order : order
     return false if ticket_order.nil? || ticket_order.cancelled?
 
-    if ticket_order.association(:payments).loaded?
-      ticket_order.payments.any? { |payment| payment.status == "paid" }
+    paid = if ticket_order.association(:payments).loaded?
+      ticket_order.payments.any?(&:paid?)
     else
       ticket_order.payments.completed.exists?
     end
+    paid && !ticket_order.fully_refunded?
+  end
+
+  def invalidated_by_full_refund?
+    return false if invalidated_at.present?
+
+    ticket_order = association(:product).loaded? ? product&.order : order
+    ticket_order.present? && !ticket_order.cancelled? && ticket_order.fully_refunded?
   end
 
   def invalidate_admission!

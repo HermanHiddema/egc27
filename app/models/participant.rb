@@ -170,6 +170,12 @@ class Participant < ApplicationRecord
       .order(created_at: :desc, id: :desc).first
   end
 
+  def latest_refunded_ticket_order
+    participant_tickets.filter_map do |ticket|
+      ticket.product&.order if ticket.invalidated_by_full_refund?
+    end.max_by { |order| [order.created_at, order.id] }
+  end
+
   def can_purchase_ticket?
     return false unless player?
     return false if valid_admission?
@@ -319,6 +325,7 @@ class Participant < ApplicationRecord
 
   def automatic_status
     return "paid" if valid_admission?
+    return "canceled" if player? && participant_tickets.any?(&:invalidated_by_full_refund?)
     return "email_confirmed" if confirmed?
 
     "unconfirmed"

@@ -15,7 +15,7 @@ class Admin::PaymentsController < ApplicationController
     @sort = permitted_sort
     @direction = permitted_direction
 
-    payments = Payment.includes(:settlement, order: :user, products: :productable)
+    payments = Payment.includes(:settlement, order: :user)
     payments = payments.where(payment_method: [nil, ""]) if @method_filter == "blank"
     payments = payments.where(payment_method: @method_filter) if @method_filter.present? && @method_filter != "blank"
 
@@ -45,6 +45,16 @@ class Admin::PaymentsController < ApplicationController
     @order = @payment.order
     @refunds = @payment.refunds.includes(:settlement).order(created_at: :desc, id: :desc)
     @chargebacks = @payment.chargebacks.includes(:settlement).order(created_at: :desc, id: :desc)
+  end
+
+  def simulate_webhook
+    return head :not_found unless Rails.env.development?
+
+    payment = Payment.find(params[:id])
+    MollieWebhookSimulator.call(payment: payment, event: params[:event], amount: params[:amount])
+    redirect_to admin_payment_path(payment), notice: "Simulated Mollie webhook processed."
+  rescue ArgumentError, ActiveRecord::RecordInvalid => e
+    redirect_to admin_payment_path(payment), alert: e.message
   end
 
   def edit

@@ -86,6 +86,24 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "ul.divide-y.divide-gray-100 li", count: 10
   end
 
+  test "recent participants continue past a batch of canceled registrations" do
+    template = participants(:visitor_one).attributes.except("id", "uuid", "egd_pin")
+    rows = 37.times.map do |index|
+      template.merge("first_name" => format("Recent%02d", index), "last_name" => "Visible",
+        "admin_status" => index < 25 ? "canceled" : nil, "created_at" => 1.day.from_now - index.minutes)
+    end
+    Participant.insert_all!(rows)
+
+    get root_path
+
+    assert_response :success
+    assert_select "ul.divide-y.divide-gray-100 li", count: 10
+    assert_select "li span", text: "Recent24 Visible", count: 0
+    assert_select "li span", text: "Recent25 Visible"
+    assert_select "li span", text: "Recent34 Visible"
+    assert_select "li span", text: "Recent35 Visible", count: 0
+  end
+
   test "home page shows sponsor carousel only for sponsors with a logo" do
     with_logo = sponsors(:one)
     with_logo.logo.attach(image_upload)

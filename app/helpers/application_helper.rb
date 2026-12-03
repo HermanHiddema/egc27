@@ -24,7 +24,7 @@ module ApplicationHelper
   def admin_participant_payment_status(participant)
     label = if participant.visitor?
       "Visitor"
-    elsif (order = participant.current_ticket&.product&.order || participant.latest_canceled_ticket_order)
+    elsif (order = participant.current_ticket&.product&.order || participant.latest_canceled_ticket_order || participant.latest_refunded_ticket_order)
       payments = order.payments.to_a
       if order.cancelled? || payments.any? { |payment| payment.paid? && (payment.refunded? || payment.charged_back?) }
         "Reversed"
@@ -43,7 +43,7 @@ module ApplicationHelper
   def participant_payment_status(participant)
     return ["Visitor", "border border-green-200 bg-green-50 text-green-800"] if participant.visitor?
 
-    order = participant.current_ticket&.product&.order || participant.latest_canceled_ticket_order
+    order = participant.current_ticket&.product&.order || participant.latest_canceled_ticket_order || participant.latest_refunded_ticket_order
     return ["No ticket", "border border-gray-200 bg-gray-100 text-gray-700"] unless order
 
     [order_payment_status(order), order_payment_status_class(order)]
