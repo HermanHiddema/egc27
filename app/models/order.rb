@@ -213,7 +213,9 @@ class Order < ApplicationRecord
   alias amount_cents total_cents
 
   def closed?
-    cancelled? || payments.completed.exists?
+    return true if cancelled?
+
+    association(:payments).loaded? ? payments.any?(&:paid?) : payments.completed.exists?
   end
 
   def outstanding_payment?

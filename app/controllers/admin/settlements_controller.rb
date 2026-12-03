@@ -3,7 +3,9 @@ class Admin::SettlementsController < ApplicationController
   before_action :require_admin!
 
   def index
-    @settlements = Settlement.newest_first.includes(:payments)
+    @settlements = Settlement.newest_first.left_joins(:payments)
+      .select("settlements.*, COUNT(payments.id) AS overview_payments_count, COALESCE(SUM(payments.amount_cents), 0) AS overview_payments_total_cents")
+      .group("settlements.id")
     @configured = MollieSettlementSync.configured?
   end
 

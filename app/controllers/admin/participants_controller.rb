@@ -11,7 +11,7 @@ class Admin::ParticipantsController < ApplicationController
     return redirect_to edit_admin_participant_path(@participant), alert: "Only players can purchase a ticket." unless @participant.player?
     return redirect_to edit_admin_participant_path(@participant), alert: "This participant already has a valid paid ticket." if @participant.valid_admission?
 
-    orders = @participant.participant_tickets.where(invalidated_at: nil).joins(product: :order).where(orders: { cancelled_at: nil }).includes(product: { order: [:payments, :products] }).map { |ticket| ticket.order }.compact.uniq.select { |order| !order.payments.completed.exists? }
+    orders = @participant.participant_tickets.where(invalidated_at: nil).joins(product: :order).where(orders: { cancelled_at: nil }).includes(product: { order: :payments }).map { |ticket| ticket.order }.compact.uniq.select { |order| order.payments.none?(&:paid?) }
     if orders.many?
       @payment_orders = orders
       render "admin/participants/select_payment_order"

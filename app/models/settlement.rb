@@ -57,7 +57,7 @@ class Settlement < ApplicationRecord
   validates :status, inclusion: { in: STATUSES }
   validates :amount_cents, numericality: { only_integer: true }
 
-  scope :newest_first, -> { order(Arel.sql("COALESCE(settled_at, mollie_created_at, created_at) DESC"), id: :desc) }
+  scope :newest_first, -> { order(Arel.sql("COALESCE(settlements.settled_at, settlements.mollie_created_at, settlements.created_at) DESC"), id: :desc) }
 
   # Converts a Mollie amount ({ "value" => "1.23", "currency" => "EUR" }) to
   # cents. Returns nil when there is no amount.
@@ -92,6 +92,8 @@ class Settlement < ApplicationRecord
   # The gross amount of the payments known here that were paid out in this
   # settlement.
   def payments_total_cents
+    return self[:overview_payments_total_cents] if has_attribute?(:overview_payments_total_cents)
+
     payments.loaded? ? payments.sum(&:amount_cents) : payments.sum(:amount_cents)
   end
 
@@ -107,7 +109,8 @@ class Settlement < ApplicationRecord
   end
 
   def all_payments_count
-    payments.size + Array(other_payments).size
+    count = has_attribute?(:overview_payments_count) ? self[:overview_payments_count] : payments.size
+    count + Array(other_payments).size
   end
 
   # What Mollie kept from the payments in this settlement (fees, refunds and

@@ -15,7 +15,7 @@ class Admin::PaymentsController < ApplicationController
     @sort = permitted_sort
     @direction = permitted_direction
 
-    payments = Payment.includes(:settlement, order: :user, products: :productable)
+    payments = Payment.includes(:settlement, order: :user)
     payments = payments.where(payment_method: [nil, ""]) if @method_filter == "blank"
     payments = payments.where(payment_method: @method_filter) if @method_filter.present? && @method_filter != "blank"
 

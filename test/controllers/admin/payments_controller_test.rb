@@ -117,6 +117,19 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "payment overview does not load products" do
+    sign_in users(:admin)
+    product_records_loaded = 0
+    subscriber = ->(_name, _start, _finish, _id, payload) do
+      product_records_loaded += payload[:record_count] if payload[:class_name] == "Product"
+    end
+
+    ActiveSupport::Notifications.subscribed(subscriber, "instantiation.active_record") { get admin_payments_path }
+
+    assert_response :success
+    assert_equal 0, product_records_loaded
+  end
+
   test "unauthenticated user is redirected to sign in" do
     get new_admin_order_payment_path(orders(:three))
     assert_redirected_to new_user_session_path

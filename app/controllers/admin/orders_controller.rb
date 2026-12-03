@@ -14,9 +14,10 @@ class Admin::OrdersController < ApplicationController
     requested_statuses = params[:status].is_a?(Array) ? params[:status] : [params[:status]]
     @status_filters = requested_statuses.select { |status| STATUS_FILTERS.include?(status) }.uniq
 
-    orders = Order.submitted.includes(:user, :products, :payments).to_a
-    preload_order_display_associations(orders)
+    orders = Order.submitted.includes(:payments).to_a
     orders.select! { |order| @status_filters.include?(status_filter_key(order)) } if @status_filters.any?
+    ActiveRecord::Associations::Preloader.new(records: orders, associations: [:user, :products]).call
+    preload_order_display_associations(orders)
     @orders = sort_orders(orders)
   end
 
@@ -115,7 +116,8 @@ class Admin::OrdersController < ApplicationController
       .where.not(id: basket_participant_ids)
       .where("first_name ILIKE :prefix OR last_name ILIKE :prefix OR CONCAT_WS(' ', first_name, last_name) ILIKE :prefix", prefix: prefix)
     scope = scope.where(user_id: @order.user_id) unless @order.user.admin?
-    matches = scope.order(:last_name, :first_name, :id).reject(&:valid_admission?).first(10).map do |participant|
+    participants = OrderedBatchFilter.call(scope.order(:last_name, :first_name, :id), limit: 10) { |participant| !participant.valid_admission? }
+    matches = participants.map do |participant|
       { id: participant.id, label: "#{participant.first_name} #{participant.last_name} · #{participant.user.email}" }
     end
     render json: matches

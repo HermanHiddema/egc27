@@ -107,7 +107,7 @@ class MollieSettlementSync
     other_payments = []
 
     Settlement.transaction do
-      known_ids = Payment.where(mollie_payment_id: mollie_payment_ids).pluck(:mollie_payment_id)
+      known_ids = Payment.where(mollie_payment_id: mollie_payment_ids).pluck(:mollie_payment_id).to_set
       other_payments = remote_payments.reject { |payment| known_ids.include?(payment["id"]) }
       settlement.update!(
         reference: remote_settlement.reference,

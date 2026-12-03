@@ -37,6 +37,25 @@ class Admin::SettlementsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: "€ 48.00"
   end
 
+  test "settlement overview aggregates payments without loading payment records" do
+    sign_in users(:admin)
+    settlement = settlements(:paid_out)
+    settlement.update!(payments_complete: true, other_payments: [{ "amount_cents" => 1500 }])
+    payments(:paid_payment).update!(settlement: settlement)
+    payment_records_loaded = 0
+    subscriber = ->(_name, _start, _finish, _id, payload) do
+      payment_records_loaded += payload[:record_count] if payload[:class_name] == "Payment"
+    end
+
+    ActiveSupport::Notifications.subscribed(subscriber, "instantiation.active_record") { get admin_settlements_path }
+
+    assert_response :success
+    assert_equal 0, payment_records_loaded
+    assert_select "td", text: "€ 65.00"
+    assert_select "td", text: "€ 17.00"
+    assert_select "td", text: "2"
+  end
+
   test "admin sees deductions for a complete settlement with no linked payments in the list" do
     sign_in users(:admin)
     settlements(:paid_out).update!(payments_complete: true)
