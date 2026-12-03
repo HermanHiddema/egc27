@@ -38,7 +38,7 @@ class Admin::OrderFlowsTest < ActionDispatch::IntegrationTest
     assert_no_difference ["Order.count", "ParticipantTicket.count"] do
       post add_payment_admin_participant_path(participant)
     end
-    assert_redirected_to new_admin_order_payment_path(orders(:three))
+    assert_redirected_to admin_order_path(orders(:three))
     get new_admin_order_payment_path(orders(:three))
     assert_response :success
     assert_select "body", text: /#{participant.first_name}/

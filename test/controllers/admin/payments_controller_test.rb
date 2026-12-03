@@ -28,6 +28,28 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     }
   end
 
+test "payment details highlight only nonzero reversal amounts" do
+  sign_in users(:admin)
+  payment = payments(:paid_payment)
+  [{ refunded: 0, charged_back: 0 }, { refunded: 125, charged_back: 0 }, { refunded: 0, charged_back: 250 }, { refunded: nil, charged_back: nil }].each do |amounts|
+    payment.update_columns(amount_refunded_cents: amounts[:refunded], amount_charged_back_cents: amounts[:charged_back])
+    get admin_payment_path(payment)
+    assert_response :success
+    { "Refunded amount" => amounts[:refunded], "Chargeback amount" => amounts[:charged_back] }.each do |label, amount|
+      assert_select "dt", text: label do |terms|
+        field = terms.first.parent
+        if amount.to_i.positive?
+          assert_includes field["class"], "bg-amber-100"
+          assert_select field, "dd.font-bold.text-amber-800"
+        else
+          assert_not_includes field["class"].to_s, "bg-amber-100"
+          assert_select field, "dd.text-neutral-900", text: (amount.nil? ? "Unknown" : Settlement.format_cents(amount))
+        end
+      end
+    end
+  end
+end
+
   test "webhook simulation is unavailable outside development" do
     sign_in users(:admin)
     payment = payments(:paid_payment)
@@ -37,6 +59,35 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     assert_equal 0, payment.reload.amount_refunded_cents
   end
+
+test "development simulation controls reflect whether the payment succeeded" do
+  sign_in users(:admin)
+  payment = payments(:open_payment)
+  in_development_environment do
+    (Payment::STATUSES - ["paid"]).each do |status|
+      payment.update_columns(status: status)
+      get admin_payment_path(payment)
+      assert_response :success
+      (Payment::STATUSES + ["timed_out"]).each do |event|
+        assert_select "form[action=?] input[name=event][value=?]", simulate_webhook_admin_payment_path(payment), event, count: 1
+      end
+      %w[refunded chargebacked].each do |event|
+        assert_select "form[action=?] input[name=event][value=?]", simulate_webhook_admin_payment_path(payment), event, count: 0
+      end
+    end
+    [{}, { amount_refunded_cents: 100 }, { amount_charged_back_cents: 100 }, { amount_refunded_cents: 100, amount_charged_back_cents: 100 }].each do |amounts|
+      payment.update_columns({ status: "paid", amount_refunded_cents: 0, amount_charged_back_cents: 0 }.merge(amounts))
+      get admin_payment_path(payment)
+      assert_response :success
+      (Payment::STATUSES + ["timed_out"]).each do |event|
+        assert_select "form[action=?] input[name=event][value=?]", simulate_webhook_admin_payment_path(payment), event, count: 0
+      end
+      %w[refunded chargebacked].each do |event|
+        assert_select "form[action=?] input[name=event][value=?]", simulate_webhook_admin_payment_path(payment), event, count: 1
+      end
+    end
+  end
+end
 
   test "development webhook simulations update cumulative amounts and admission" do
     sign_in users(:admin)
@@ -258,7 +309,7 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference ["Payment.count", "Order.count", "ParticipantTicket.count"] do
       post add_payment_admin_participant_path(visitor)
     end
-    assert_redirected_to edit_admin_participant_path(visitor)
+    assert_redirected_to admin_participant_path(visitor)
   end
 
   test "visitor edit page does not offer the payment shortcut" do
@@ -467,7 +518,7 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     manual = payments(:manual_payment)
     get edit_admin_participant_path(manual.participant)
     assert_response :success
-    assert_select "a[href='#{edit_admin_participant_payment_path(manual.participant, manual)}']", text: "Edit payment"
+    assert_select "a[href='#{edit_admin_participant_payment_path(manual.participant, manual)}']", count: 0
     mollie = payments(:paid_payment)
     get edit_admin_participant_path(mollie.participant)
     assert_response :success

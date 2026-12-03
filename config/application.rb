@@ -32,6 +32,9 @@ module Egc27
     config.middleware.insert_after ActionDispatch::RemoteIp, Rack::Attack
     config.active_storage.variant_processor = :vips
 
+    # PaperTrail stores timestamps in YAML changesets using Rails time objects.
+    config.active_record.yaml_column_permitted_classes = [Symbol, Date, Time, ActiveSupport::TimeWithZone, ActiveSupport::TimeZone]
+
     # Do not draw the default Active Storage routes: they include an
     # unauthenticated POST /rails/active_storage/direct_uploads endpoint that
     # this application does not use. The routes we do need (blob and

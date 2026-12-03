@@ -4,15 +4,27 @@
       <div>
         <%= link_to "Back to participants", admin_participants_path(**@overview_params), class: "text-brand-blue-700 underline" %>
         <h1 class="text-4xl font-bold mt-2">Participant details</h1>
+        <p class="inline-block rounded-lg border border-gray-200 bg-white px-3 py-2 text-3xl font-semibold mt-2 shadow-sm"><%= [@participant.first_name, @participant.last_name].join(" ") %></p>
       </div>
-      <%= link_to "Edit", edit_admin_participant_path(@participant, **@overview_params), class: "btn-primary" %>
+      <div class="flex flex-wrap gap-3"><%= link_to "Edit Participant", edit_admin_participant_path(@participant, **@overview_params), class: "btn-primary" %><% if @participant.player? %><%= button_to "Add payment", add_payment_admin_participant_path(@participant), class: "btn-primary" %><% end %></div>
     </div>
 
+    <section id="notices" class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mb-6">
+      <h2 class="text-2xl font-semibold mb-4">Notices</h2>
+      <% notices = @registration_notices.for(@participant) %>
+      <div data-notices-preview><%= render "notices", notices: RegistrationNotices.slice(notices, offset: 0, limit: 4) %></div>
+      <% if notices.values.sum(&:size) > 4 %>
+        <details class="group mt-3" data-controller="notice-disclosure" <%= "open" if params[:expand_notices] == "1" %>>
+          <summary class="cursor-pointer text-brand-blue-700 underline font-semibold group-open:hidden">See all notices</summary>
+          <div class="mt-3"><%= render "notices", notices: RegistrationNotices.slice(notices, offset: 4, limit: notices.values.sum(&:size)) %></div>
+          <button type="button" class="mt-3 cursor-pointer text-brand-blue-700 underline font-semibold" data-action="notice-disclosure#collapse">See less</button>
+        </details>
+      <% end %>
+    </section>
     <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mb-6">
-      <h2 class="text-xl font-semibold mb-4">Personal details</h2>
+      <h2 class="text-2xl font-semibold mb-4">Personal details</h2>
       <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
         <div><dt class="font-semibold">Participant status</dt><dd><span class="inline-flex rounded px-2 py-1 font-semibold <%= participant_status_badge_class(@participant.status) %>"><%= admin_participant_status_label(@participant.status) %></span></dd></div>
-        <div><dt class="font-semibold">Payment status</dt><dd><%= render "admin/participants/payment_status", participant: @participant %></dd></div>
         <div><dt class="font-semibold">Participant number</dt><dd><%= @participant.participant_number %></dd></div>
         <div><dt class="font-semibold">Name</dt><dd><%= [@participant.first_name, @participant.last_name].join(" ") %></dd></div>
         <div><dt class="font-semibold">Email</dt><dd><%= @participant.email %></dd></div>
@@ -31,7 +43,7 @@
       </dl>
     </section>
     <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mb-6">
-      <h2 class="text-xl font-semibold mb-4">Valid participant ticket</h2>
+      <h2 class="text-2xl font-semibold mb-4">Valid participant ticket</h2>
       <% if @valid_ticket %>
         <%= link_to "Ticket ##{@valid_ticket.id}", admin_participant_ticket_path(@valid_ticket), class: "text-brand-blue-700 underline" %>
       <% else %>
@@ -39,7 +51,7 @@
       <% end %>
     </section>
     <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
-      <h2 class="text-xl font-semibold mb-4">Ticket orders</h2>
+      <h2 class="text-2xl font-semibold mb-4">Ticket orders</h2>
       <% if @tickets.any? { |ticket| ticket.product&.order } %>
         <ul class="space-y-3">
           <% @tickets.each do |ticket| %>
