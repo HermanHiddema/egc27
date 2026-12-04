@@ -27,7 +27,7 @@ test "expanded detail notices replace see all with see less" do
     other.update_columns(user_id: participant.user_id, admin_status: "canceled")
   end
   visit admin_participant_path(participant)
-  click_on "See all notices"
+  find("#notices summary", text: "See all notices").click
   assert_no_text "See all notices"
   assert_selector "#notices details[open]"
   click_on "See less"
