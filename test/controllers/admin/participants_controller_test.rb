@@ -85,6 +85,26 @@ test "paid participant with unconfirmed user shows the login notice in overview 
   assert_select "dd span", text: "Paid"
 end
 
+  test "other participant notice links preserve overview filters from overview and details" do
+    sign_in users(:admin)
+    participant = participants(:one)
+    other = participants(:three)
+    other.update_column(:admin_status, "canceled")
+    filters = { country: "NL", type: "player", name: "Alice Smith", status: ["email_confirmed"], notices: "yes", sort: "rank", direction: "desc" }
+    other_path = admin_participant_path(other, **filters)
+
+    get admin_participants_path(**filters)
+    assert_response :success
+    assert_select "td[data-notice-cell] a[href=?]", other_path, text: "#{other.first_name} #{other.last_name}"
+    get admin_participant_path(participant, **filters)
+    assert_select "#notices a[href=?]", other_path, text: "#{other.first_name} #{other.last_name}"
+    get other_path
+    assert_select "a[href=?]", admin_participants_path(**filters), text: "Back to participants"
+    assert_select "a[href=?]", edit_admin_participant_path(other, **filters), text: "Edit Participant"
+    get edit_admin_participant_path(other, **filters)
+    assert_select "a[href=?]", admin_participants_path(**filters), text: "Back to list"
+  end
+
   test "participant details preserve overview filters and link ticket orders" do
     sign_in users(:admin)
     participant = participants(:four)
@@ -238,7 +258,7 @@ end
 
     assert_response :success
     assert_select "form[action='#{add_payment_admin_participant_path(participants(:four))}'] button", text: "Add payment"
-    assert_select "a[href='#{edit_admin_participant_payment_path(participants(:four), payments(:manual_payment))}']", count: 0
+    assert_select "a[href='#{edit_admin_payment_path(payments(:manual_payment))}']", count: 0
   end
 
   test "admin can open the edit form when no payment exists" do
@@ -257,15 +277,15 @@ end
 
     assert_response :success
     assert_select "form[action='#{add_payment_admin_participant_path(participants(:one))}'] button", count: 0
-    assert_select "a[href='#{edit_admin_participant_payment_path(participants(:one), payments(:open_payment))}']", count: 0
+    assert_select "a[href='#{edit_admin_payment_path(payments(:open_payment))}']", count: 0
   end
 
-  test "admin edit page for participant with manual payment shows edit payment link" do
+  test "admin edit page for participant with manual payment has no payment edit link" do
     sign_in users(:admin)
     get edit_admin_participant_path(participants(:four))
 
     assert_response :success
-    assert_select "a[href='#{edit_admin_participant_payment_path(participants(:four), payments(:manual_payment))}']", count: 0
+    assert_select "a[href='#{edit_admin_payment_path(payments(:manual_payment))}']", count: 0
   end
 
   test "admin edit page for participant with only canceled payments shows record payment link" do

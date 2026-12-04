@@ -214,6 +214,14 @@ class Payment < ApplicationRecord
     provider == "manual"
   end
 
+  # Manual payments are editable only when their creation audit identifies an admin.
+  def admin_recorded?
+    return false unless manual?
+
+    creator_id = Integer(versions.where(event: "create").order(:id).pick(:whodunnit).to_s, exception: false)
+    creator_id.present? && User.where(id: creator_id, role: "admin").exists?
+  end
+
   def unsuccessful?
     UNSUCCESSFUL_STATUSES.include?(status)
   end

@@ -175,3 +175,4 @@ When the user expresses a new coding/UI/process preference in chat:
 - Show the Admin Participant detail name in a compact white block; make submitted Admin Order rows clickable while preserving nested links and controls.
 - Highlight nonzero refund and chargeback amounts on Admin Payment details with bold amber text and an amber-100 background.
 - In participant notices, describe processing payments as “Payment is still processing.”
+- Allow Admins to edit manual Payments recorded by an Admin through Payment-scoped routes from the Payment detail page; keep other Payments uneditable and retain the audit history.
