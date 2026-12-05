@@ -1,0 +1,18 @@
+<% items = notices.values.flatten %>
+<% if items.any? %>
+  <details class="min-w-52" data-action="toggle->notice-cell#updateOverflow">
+    <summary class="cursor-pointer list-none px-4 py-3 min-h-12" aria-label="Show notices for <%= participant.first_name %> <%= participant.last_name %>: <%= items.any? { |item| item[:kind] == :warning } ? 'warnings' : '' %> <%= items.any? { |item| item[:kind] == :info } ? 'information' : '' %>">
+      <% if items.any? { |item| item[:kind] == :warning } %><span class="text-red-700" aria-label="Warning" title="Warning">&#9888;</span><% end %>
+      <% if items.any? { |item| item[:kind] == :info } %><span class="text-yellow-700" aria-label="Information" title="Information">&#9654;</span><% end %>
+      <span class="text-neutral-700"><%= RegistrationNotices.summary(notices) %></span>
+      <% unless items.any? { |item| item[:kind] == :info } %><span class="text-lg" aria-hidden="true" data-notice-chevron>&#9662;</span><% end %>
+    </summary>
+    <div class="px-4 pb-3 max-w-xs whitespace-normal">
+      <div class="max-h-48 overflow-hidden" data-notice-cell-target="preview"><%= render "notices", notices: RegistrationNotices.slice(notices, offset: 0, limit: 3), compact: true %></div>
+      <span aria-hidden="true" data-notice-cell-target="ellipsis" data-more-items="<%= items.size > 3 %>" <%= "hidden" if items.size <= 3 %>>…</span>
+      <%= link_to "See all", admin_participant_path(participant, **@overview_params, expand_notices: "1"), class: "text-brand-blue-700 underline", hidden: items.size <= 3, data: { notice_cell_target: "seeAll" } %>
+    </div>
+  </details>
+<% else %>
+  <span class="block px-4 py-3" aria-label="No notices">—</span>
+<% end %>

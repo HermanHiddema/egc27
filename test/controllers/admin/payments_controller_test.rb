@@ -3,6 +3,11 @@ require "test_helper"
 class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
   include ActionMailer::TestHelper
 
+  setup do
+    payment = payments(:manual_payment)
+    PaperTrail::Version.create!(item_type: "Payment", item_id: payment.id, event: "create", whodunnit: users(:admin).id.to_s)
+  end
+
   def in_development_environment
     previous_env = Rails.env
     Rails.env = "development"
@@ -28,6 +33,28 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     }
   end
 
+test "payment details highlight only nonzero reversal amounts" do
+  sign_in users(:admin)
+  payment = payments(:paid_payment)
+  [{ refunded: 0, charged_back: 0 }, { refunded: 125, charged_back: 0 }, { refunded: 0, charged_back: 250 }, { refunded: nil, charged_back: nil }].each do |amounts|
+    payment.update_columns(amount_refunded_cents: amounts[:refunded], amount_charged_back_cents: amounts[:charged_back])
+    get admin_payment_path(payment)
+    assert_response :success
+    { "Refunded amount" => amounts[:refunded], "Chargeback amount" => amounts[:charged_back] }.each do |label, amount|
+      assert_select "dt", text: label do |terms|
+        field = terms.first.parent
+        if amount.to_i.positive?
+          assert_includes field["class"], "bg-amber-100"
+          assert_select field, "dd.font-bold.text-amber-800"
+        else
+          assert_not_includes field["class"].to_s, "bg-amber-100"
+          assert_select field, "dd.text-neutral-900", text: (amount.nil? ? "Unknown" : Settlement.format_cents(amount))
+        end
+      end
+    end
+  end
+end
+
   test "webhook simulation is unavailable outside development" do
     sign_in users(:admin)
     payment = payments(:paid_payment)
@@ -37,6 +64,35 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     assert_equal 0, payment.reload.amount_refunded_cents
   end
+
+test "development simulation controls reflect whether the payment succeeded" do
+  sign_in users(:admin)
+  payment = payments(:open_payment)
+  in_development_environment do
+    (Payment::STATUSES - ["paid"]).each do |status|
+      payment.update_columns(status: status)
+      get admin_payment_path(payment)
+      assert_response :success
+      (Payment::STATUSES + ["timed_out"]).each do |event|
+        assert_select "form[action=?] input[name=event][value=?]", simulate_webhook_admin_payment_path(payment), event, count: 1
+      end
+      %w[refunded chargebacked].each do |event|
+        assert_select "form[action=?] input[name=event][value=?]", simulate_webhook_admin_payment_path(payment), event, count: 0
+      end
+    end
+    [{}, { amount_refunded_cents: 100 }, { amount_charged_back_cents: 100 }, { amount_refunded_cents: 100, amount_charged_back_cents: 100 }].each do |amounts|
+      payment.update_columns({ status: "paid", amount_refunded_cents: 0, amount_charged_back_cents: 0 }.merge(amounts))
+      get admin_payment_path(payment)
+      assert_response :success
+      (Payment::STATUSES + ["timed_out"]).each do |event|
+        assert_select "form[action=?] input[name=event][value=?]", simulate_webhook_admin_payment_path(payment), event, count: 0
+      end
+      %w[refunded chargebacked].each do |event|
+        assert_select "form[action=?] input[name=event][value=?]", simulate_webhook_admin_payment_path(payment), event, count: 1
+      end
+    end
+  end
+end
 
   test "development webhook simulations update cumulative amounts and admission" do
     sign_in users(:admin)
@@ -258,7 +314,7 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference ["Payment.count", "Order.count", "ParticipantTicket.count"] do
       post add_payment_admin_participant_path(visitor)
     end
-    assert_redirected_to edit_admin_participant_path(visitor)
+    assert_redirected_to admin_participant_path(visitor)
   end
 
   test "visitor edit page does not offer the payment shortcut" do
@@ -295,15 +351,90 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal orders(:three).total_cents, orders(:three).payments.order(:created_at).last.amount_cents
   end
 
+  test "admin-created manual payment can be edited from payment details" do
+    sign_in users(:admin)
+    payment = payments(:manual_payment)
+    filters = { sort: "amount", direction: "asc", status: "paid" }
+    get admin_payment_path(payment, **filters)
+    assert_select "a[href=?]", edit_admin_payment_path(payment, **filters), text: "Edit payment"
+    get edit_admin_payment_path(payment, **filters)
+    assert_response :success
+    assert_select "form[action=?]", admin_payment_path(payment, **filters)
+    assert_select "a[href=?]", admin_payment_path(payment, **filters), text: "Cancel"
+    patch admin_payment_path(payment, **filters), params: { payment: { amount_eur: "190.00", description: "Corrected description", payment_method: "cash", payment_date: "03/04/2026", reference: "Corrected" } }
+    assert_redirected_to admin_payment_path(payment, **filters)
+    assert_equal "Corrected", payment.reload.reference
+    assert_equal "cash", payment.payment_method
+    assert_equal Date.new(2026, 4, 3), payment.payment_date
+    assert payment.versions.where(event: "update", whodunnit: users(:admin).id.to_s).exists?
+  end
+
+  test "non-admin-created or unaudited payments cannot be edited" do
+    sign_in users(:admin)
+    payment = payments(:manual_payment)
+    creation = payment.versions.find_by!(event: "create")
+    [users(:one).id.to_s, nil, "missing"].each do |actor|
+      creation.update_column(:whodunnit, actor)
+      get admin_payment_path(payment)
+      assert_select "a[href^=?]", edit_admin_payment_path(payment), count: 0
+      get edit_admin_payment_path(payment)
+      assert_redirected_to admin_order_path(payment.order)
+      patch admin_payment_path(payment), params: { payment: { amount_eur: "190.00", description: "Tampered", payment_method: "cash", payment_date: "03/04/2026" } }
+      assert_redirected_to admin_order_path(payment.order)
+      assert_not_equal "Tampered", payment.reload.description
+    end
+    creation.destroy!
+    get edit_admin_payment_path(payment)
+    assert_redirected_to admin_order_path(payment.order)
+  end
+
+  test "Mollie payments cannot be edited even when created by an admin" do
+    sign_in users(:admin)
+    payment = payments(:paid_payment)
+    PaperTrail::Version.create!(item_type: "Payment", item_id: payment.id, event: "create", whodunnit: users(:admin).id.to_s)
+    get admin_payment_path(payment)
+    assert_select "a[href^=?]", edit_admin_payment_path(payment), count: 0
+    get edit_admin_payment_path(payment)
+    assert_redirected_to admin_order_path(payment.order)
+    patch admin_payment_path(payment), params: { payment: { description: "Tampered" } }
+    assert_redirected_to admin_order_path(payment.order)
+  end
+
+  test "admin can edit a manual payment for a hostel-only order" do
+    sign_in users(:admin)
+    booking = users(:one).hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 26), single_rooms: 1)
+    order = booking.order
+    order.submit!
+    record_order_payment(order)
+    payment = order.payments.last
+    assert payment.admin_recorded?
+    assert_empty payment.participants
+    get admin_payment_path(payment)
+    assert_select "a[href=?]", edit_admin_payment_path(payment), text: "Edit payment"
+    get edit_admin_payment_path(payment)
+    assert_response :success
+    assert_select "form[action=?]", admin_payment_path(payment)
+  end
+
+  test "non-admin cannot open or update payment edit routes" do
+    payment = payments(:manual_payment)
+    sign_in users(:editor)
+    get edit_admin_payment_path(payment)
+    assert_redirected_to root_path
+    patch admin_payment_path(payment), params: { payment: { description: "Tampered" } }
+    assert_redirected_to root_path
+    assert_not_equal "Tampered", payment.reload.description
+  end
+
   # edit / update
   test "admin can open the edit form for a manual payment" do
     sign_in users(:admin)
     payment = payments(:manual_payment)
 
-    get edit_admin_participant_payment_path(payment.participant, payment)
+    get edit_admin_payment_path(payment)
 
     assert_response :success
-    assert_select "form[action='#{admin_participant_payment_path(payment.participant, payment)}']"
+    assert_select "form[action='#{admin_payment_path(payment)}']"
     assert_select "input[name='payment[reference]'][value='#{payment.reference}']"
     assert_select "select[name='payment[status]']", count: 0
   end
@@ -312,7 +443,7 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:admin)
     payment = payments(:manual_payment)
 
-    patch admin_participant_payment_path(payment.participant, payment), params: {
+    patch admin_payment_path(payment), params: {
       payment: {
         amount_eur: "95.50",
         description: "EGC 2027 Congress Pass – corrected",
@@ -377,11 +508,11 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     payment = payments(:manual_payment)
     attributes = { amount_eur: format("%.2f", payment.amount_cents / 100.0), description: payment.description,
       payment_method: "cash", payment_date: "03/04/2026" }
-    patch admin_participant_payment_path(payment.participant, payment), params: { payment: attributes }
-    assert_redirected_to admin_participants_path
+    patch admin_payment_path(payment), params: { payment: attributes }
+    assert_redirected_to admin_payment_path(payment)
     assert_equal Date.new(2026, 4, 3), payment.reload.payment_date
 
-    patch admin_participant_payment_path(payment.participant, payment), params: { payment: attributes.merge(payment_date: "31/02/2026") }
+    patch admin_payment_path(payment), params: { payment: attributes.merge(payment_date: "31/02/2026") }
     assert_response :unprocessable_entity
     assert_select "li", text: /must be a valid date in dd\/mm\/yyyy format/
     assert_select "input[name='payment[payment_date]'][value='31/02/2026']"
@@ -400,7 +531,7 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:admin)
     payment = payments(:paid_payment)
 
-    get edit_admin_participant_payment_path(payment.participant, payment)
+    get edit_admin_payment_path(payment)
 
     assert_redirected_to admin_order_path(payment.order)
   end
@@ -409,7 +540,7 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:admin)
     payment = payments(:paid_payment)
 
-    patch admin_participant_payment_path(payment.participant, payment), params: {
+    patch admin_payment_path(payment), params: {
       payment: { amount_eur: "1.00", description: "Hacked", payment_method: "cash", payment_date: "2026-10-15", status: "paid" }
     }
 
@@ -421,7 +552,7 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:editor)
     payment = payments(:manual_payment)
 
-    patch admin_participant_payment_path(payment.participant, payment), params: {
+    patch admin_payment_path(payment), params: {
       payment: { amount_eur: "1.00", description: "Hacked", payment_method: "cash", payment_date: "2026-10-15", status: "paid" }
     }
 
@@ -433,7 +564,7 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:admin)
     payment = payments(:manual_payment)
 
-    patch admin_participant_payment_path(payment.participant, payment), params: {
+    patch admin_payment_path(payment), params: {
       payment: { amount_eur: "0", description: "", payment_method: "cash", payment_date: "2026-10-15", status: "paid" }
     }
 
@@ -445,33 +576,31 @@ class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:admin)
     payment = payments(:manual_payment)
 
-    patch admin_participant_payment_path(payment.participant, payment), params: {
+    patch admin_payment_path(payment), params: {
       payment: { amount_eur: "190.00", description: payment.description, payment_method: "cash", payment_date: "2026-10-15", status: "open" }
     }
 
-    assert_redirected_to admin_participants_path
+    assert_redirected_to admin_payment_path(payment)
     assert payment.reload.paid?
   end
 
-  test "payments of another participant cannot be edited through a mismatched participant" do
-    sign_in users(:admin)
+  test "legacy participant-scoped payment routes are unavailable" do
     payment = payments(:manual_payment)
-
-    get edit_admin_participant_payment_path(participants(:one), payment)
-
-    assert_response :not_found
+    path = "/admin/participants/#{payment.participant.to_param}/payments/#{payment.id}"
+    assert_raises(ActionController::RoutingError) { Rails.application.routes.recognize_path("#{path}/edit", method: :get) }
+    assert_raises(ActionController::RoutingError) { Rails.application.routes.recognize_path(path, method: :patch) }
   end
 
-  test "participant pages offer editing for manual payments only" do
+  test "participant edit pages do not offer payment editing" do
     sign_in users(:admin)
     manual = payments(:manual_payment)
     get edit_admin_participant_path(manual.participant)
     assert_response :success
-    assert_select "a[href='#{edit_admin_participant_payment_path(manual.participant, manual)}']", text: "Edit payment"
+    assert_select "a[href='#{edit_admin_payment_path(manual)}']", count: 0
     mollie = payments(:paid_payment)
     get edit_admin_participant_path(mollie.participant)
     assert_response :success
-    assert_select "a[href='#{edit_admin_participant_payment_path(mollie.participant, mollie)}']", count: 0
+    assert_select "a[href='#{edit_admin_payment_path(mollie)}']", count: 0
   end
 
   # index

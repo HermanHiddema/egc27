@@ -1,88 +1,128 @@
 require "test_helper"
 
 class Admin::ParticipantsControllerTest < ActionDispatch::IntegrationTest
-  test "admin status summaries, filters, tooltips and clear link agree" do
+  test "overview shows participant statuses and notices without payment filters" do
     sign_in users(:admin)
     get admin_participants_path
-    assert_select "a[href=?]", admin_participants_path, text: "Clear filters"
-    assert_select "button[popovertarget='participant-status-help'][data-action='click->status-tooltip#toggle']"
-    assert_select "button[popovertarget='payment-status-help'][data-action='click->status-tooltip#toggle']"
-    assert_select "#participant-status-help[popover=auto]", text: /set manually by Admins/
-    assert_select "#payment-status-help[popover=auto]", text: /Reversed: admission was cancelled or refunded\./
+    assert_response :success
+    assert_select "th", text: /Participant status/
+    assert_select "th", text: "Notices"
+    assert_select "th", text: /Payment status/, count: 0
+    assert_select "button[popovertarget='payment-status-help']", count: 0
+    assert_select "details summary[aria-label^='Show notices']"
+    assert_select "button[popovertarget='participant-status-help']"
     ApplicationHelper::ADMIN_PARTICIPANT_STATUS_LABELS.each_value { |label| assert_select "label", text: label }
-    %w[Visitor Unpaid Paid Reversed].each do |category|
-      get admin_participants_path(payment_status: [category])
-      assert_response :success
-      css_select("tbody tr td:nth-child(8) span").each { |badge| assert_equal category, badge.text.strip }
-    end
-    get admin_participants_path(payment_status: ["Visitor"], name: "no match")
-    assert_select "#participant-count", text: "0 participants"
-    get admin_participants_path
-    assert_select "#participant-count", text: "#{Participant.count} participants"
   end
 
-  test "reversals override paid summaries and retain financial links" do
-    sign_in users(:admin)
-    participant = participants(:four)
-    payment = payments(:manual_payment)
-    [[:amount_refunded_cents, 1], [:amount_refunded_cents, payment.amount_cents], [:amount_charged_back_cents, 1]].each do |field, amount|
-      payment.update_columns({ amount_refunded_cents: 0, amount_charged_back_cents: 0 }.merge(field => amount))
-      get admin_participants_path(payment_status: ["Reversed"])
-      assert_select "tbody tr", text: /#{Regexp.escape(participant.first_name)}.*Reversed/m
-      get admin_participant_path(participant)
-      assert_select "dd span", text: "Reversed"
-      assert_select "a[href=?]", admin_payment_path(payment), count: 0
-      assert_select "a[href=?]", admin_order_path(payment.order), text: "Order ##{payment.order.id}"
-    end
-    payment.update_columns(amount_refunded_cents: 0, amount_charged_back_cents: 0)
-    payment.order.update_columns(cancelled_at: Time.current)
-    get admin_participants_path(payment_status: ["Reversed"])
-    assert_select "tbody tr", text: /#{Regexp.escape(participant.first_name)}.*Reversed/m
-  end
+test "information triangle replaces the notice chevron" do
+  sign_in users(:admin)
+  participants(:one).update_columns(admin_status: "canceled")
+  get admin_participants_path(name: "Alice Smith")
+  assert_select "td[data-notice-cell] summary span[aria-label='Information']"
+  assert_select "td[data-notice-cell] summary [data-notice-chevron]", count: 0
 
-  test "payment summary uses the current ticket ahead of canceled history and all payment attempts" do
+  participants(:one).update_columns(admin_status: nil)
+  get admin_participants_path(name: "Alice Smith")
+  assert_select "td[data-notice-cell] summary span[aria-label='Information']", count: 0
+  assert_select "td[data-notice-cell] summary [data-notice-chevron]", count: 1
+end
+
+test "notice filter uses the displayed notices" do
+  sign_in users(:admin)
+  get admin_participants_path(notices: "yes")
+  assert_response :success
+  assert_select "tbody tr" do |rows|
+    rows.each { |row| assert_select row, "summary[aria-label^='Show notices']" }
+  end
+  get admin_participants_path(notices: "no")
+  assert_response :success
+  assert_select "tbody tr summary[aria-label^='Show notices']", count: 0
+end
+
+test "short notice previews initially hide see all" do
+  sign_in users(:admin)
+  participant = participants(:four)
+  participant.user.update_column(:confirmed_at, nil)
+  get admin_participants_path(name: "Erin Brown")
+  assert_select "td[data-notice-cell] [data-notice-cell-target=seeAll][hidden]", text: "See all"
+  assert_select "td[data-notice-cell] [data-notice-cell-target=ellipsis][hidden]"
+end
+
+test "notice previews are limited and link to details while details reveal the remainder" do
+  sign_in users(:admin)
+  participant = participants(:one)
+  Participant.where.not(id: participant.id).limit(5).each do |other|
+    other.update_columns(user_id: participant.user_id, admin_status: "canceled")
+  end
+  get admin_participants_path(name: "Alice Smith")
+  assert_select "th", text: "Actions", count: 0
+  assert_select "td[data-notice-cell] summary", text: /issues/
+  assert_select "td[data-notice-cell] li", maximum: 3
+  assert_select "td[data-notice-cell] a[href=?]", admin_participant_path(participant, name: "Alice Smith", expand_notices: "1"), text: "See all"
+  get admin_participant_path(participant)
+  assert_select "section", text: /Notices/ do
+    assert_select "[data-notices-preview] li", maximum: 4
+    assert_select "details summary[class~='group-open:hidden']", text: "See all notices"
+    assert_select "details button[data-action='notice-disclosure#collapse']", text: "See less"
+    assert_select "details li", minimum: 1
+  end
+  assert_select "dt", text: "Payment status", count: 0
+  assert_select "#notices details[open]", count: 0
+  get admin_participant_path(participant, expand_notices: "1")
+  assert_select "#notices details[open]", count: 1
+end
+
+test "paid participant with unconfirmed user shows the login notice in overview and details" do
+  sign_in users(:admin)
+  participant = participants(:four)
+  participant.user.update_column(:confirmed_at, nil)
+  get admin_participants_path(name: "#{participant.first_name} #{participant.last_name}")
+  assert_select "td[data-notice-cell]", text: /cannot sign in yet/
+  assert_select "td[data-notice-cell] span[aria-label='Information']"
+  assert_select "tbody tr td:nth-child(7) span", text: "Paid"
+  get admin_participant_path(participant)
+  assert_select "#notices", text: /cannot sign in yet/
+  assert_select "dd span", text: "Paid"
+end
+
+  test "other participant notice links preserve overview filters from overview and details" do
     sign_in users(:admin)
     participant = participants(:one)
-    historical_ticket = participant_tickets(:two)
-    historical_ticket.update_columns(participant_id: participant.id)
-    orders(:two).update_columns(cancelled_at: Time.current)
-    get admin_participants_path(payment_status: ["Unpaid"])
-    assert_select "tbody tr", text: /Alice Smith.*Unpaid/m
+    other = participants(:three)
+    other.update_column(:admin_status, "canceled")
+    filters = { country: "NL", type: "player", name: "Alice Smith", status: ["email_confirmed"], notices: "yes", sort: "rank", direction: "desc" }
+    other_path = admin_participant_path(other, **filters)
 
-    paid_ticket = participant_tickets(:four)
-    paid_ticket.update_columns(participant_id: participant.id)
-    payments(:open_payment).update_columns(order_id: orders(:four).id, status: "failed")
-    get admin_participants_path(payment_status: ["Paid"])
-    assert_select "tbody tr", text: /Alice Smith.*Paid/m
-    get admin_participants_path(payment_status: ["Reversed"])
-    assert_select "tbody tr", text: /Alice Smith/, count: 0
-  end
-
-  test "visitors and players without tickets have distinct payment summaries" do
-    sign_in users(:admin)
-    participant_tickets(:three).update_columns(participant_id: participants(:one).id)
-    get admin_participants_path(payment_status: ["Unpaid"])
-    assert_select "tbody tr", text: /#{Regexp.escape(participants(:three).first_name)}.*Unpaid/m
-    get admin_participants_path(payment_status: ["Visitor"])
-    assert_select "tbody tr", text: /#{Regexp.escape(participants(:visitor_one).first_name)}.*Visitor/m
+    get admin_participants_path(**filters)
+    assert_response :success
+    assert_select "td[data-notice-cell] a[href=?]", other_path, text: "#{other.first_name} #{other.last_name}"
+    get admin_participant_path(participant, **filters)
+    assert_select "#notices a[href=?]", other_path, text: "#{other.first_name} #{other.last_name}"
+    get other_path
+    assert_select "a[href=?]", admin_participants_path(**filters), text: "Back to participants"
+    assert_select "a[href=?]", edit_admin_participant_path(other, **filters), text: "Edit Participant"
+    get edit_admin_participant_path(other, **filters)
+    assert_select "a[href=?]", admin_participants_path(**filters), text: "Back to list"
   end
 
   test "participant details preserve overview filters and link ticket orders" do
     sign_in users(:admin)
     participant = participants(:four)
     ticket = participant.participant_tickets.find(&:valid_admission?)
-    filters = { country: "NL", status: ["paid"], payment_status: ["Paid"], sort: "name", direction: "desc" }
+    filters = { country: "NL", status: ["paid"], sort: "name", direction: "desc" }
 
     get admin_participant_path(participant, **filters)
     assert_response :success
+    assert_select "h1", text: "Participant details"
+    assert_select "h1 + p.inline-block.bg-white", text: "#{participant.first_name} #{participant.last_name}"
     assert_select "a[href=?]", admin_participants_path(**filters), text: "Back to participants"
-    assert_select "a[href=?]", edit_admin_participant_path(participant, **filters), text: "Edit"
+    assert_select "a[href=?]", edit_admin_participant_path(participant, **filters), text: "Edit Participant"
     assert_select "a[href=?]", admin_participant_ticket_path(ticket), text: "Ticket ##{ticket.id}"
     assert_select "a[href=?]", admin_order_path(ticket.order), text: "Order ##{ticket.order.id}"
     assert_select "dt", text: "Registered by User"
     assert_select "a[href=?]", admin_user_path(participant.user), text: participant.user.display_name
     assert_match(/\(\s*<a[^>]*>Ticket ##{ticket.id}<\/a>\s*\)/, response.body)
-    assert_select "span", text: "Paid"
+    assert_select "dt", text: "Payment status", count: 0
     get admin_participant_ticket_path(ticket)
     assert_response :success
   end
@@ -152,18 +192,12 @@ class Admin::ParticipantsControllerTest < ActionDispatch::IntegrationTest
     assert_match "dave@example.org", response.body
     # Status badges for the three states (now the 7th column after strength was added)
     assert_select "tbody tr td:nth-child(7) span", text: "Unconfirmed"
-    assert_select "tbody tr td:nth-child(7) span", text: "Email confirmed"
-    assert_select "tbody tr td:nth-child(7) span", text: "Valid ticket"
+    assert_select "tbody tr td:nth-child(7) span", text: "Confirmed"
+    assert_select "tbody tr td:nth-child(7) span", text: "Paid"
     # Participant number (database id offset by 1000) in the first column
     assert_select "tbody tr td:nth-child(1)", text: (participants(:one).id + 1000).to_s
-    # Edit link
-    assert_select "a[href='#{edit_admin_participant_path(participants(:one))}']", text: "Edit"
-    # Payment action depends on existing payment provider.
-    assert_select "form[action='#{add_payment_admin_participant_path(participants(:three))}'] button", text: "Add payment"
-    assert_select "a[href='#{edit_admin_participant_payment_path(participants(:four), payments(:manual_payment))}']", text: "Edit payment"
-    assert_select "form[action='#{add_payment_admin_participant_path(participants(:one))}'] button", text: "Add payment"
-    assert_select "a[href='#{edit_admin_participant_payment_path(participants(:one), payments(:open_payment))}']", count: 0
-    assert_select "form[action='#{add_payment_admin_participant_path(participants(:visitor_one))}']", count: 0
+    assert_select "a[href='#{edit_admin_participant_path(participants(:one))}']", count: 0
+    assert_select "form[action$='/add_payment']", count: 0
   end
 
   test "admin index loads registration payment statuses in batches" do
@@ -210,7 +244,7 @@ class Admin::ParticipantsControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:admin)
     payments(:open_payment).update!(status: "expired")
 
-    get admin_participants_path
+    get admin_participant_path(participants(:one))
 
     assert_response :success
     assert_select "form[action='#{add_payment_admin_participant_path(participants(:one))}'] button", text: "Add payment"
@@ -220,11 +254,11 @@ class Admin::ParticipantsControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:admin)
     payments(:manual_payment).update_columns(status: "failed")
 
-    get admin_participants_path
+    get admin_participant_path(participants(:four))
 
     assert_response :success
     assert_select "form[action='#{add_payment_admin_participant_path(participants(:four))}'] button", text: "Add payment"
-    assert_select "a[href='#{edit_admin_participant_payment_path(participants(:four), payments(:manual_payment))}']", count: 0
+    assert_select "a[href='#{edit_admin_payment_path(payments(:manual_payment))}']", count: 0
   end
 
   test "admin can open the edit form when no payment exists" do
@@ -234,7 +268,7 @@ class Admin::ParticipantsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "form[action='#{admin_participant_path(participants(:three))}']"
     assert_select "input[name='participant[email]'][readonly]"
-    assert_select "form[action='#{add_payment_admin_participant_path(participants(:three))}'] button", text: "Add payment"
+    assert_select "form[action='#{add_payment_admin_participant_path(participants(:three))}'] button", count: 0
   end
 
   test "admin edit page for participant with mollie payment links to order review" do
@@ -242,16 +276,16 @@ class Admin::ParticipantsControllerTest < ActionDispatch::IntegrationTest
     get edit_admin_participant_path(participants(:one))
 
     assert_response :success
-    assert_select "form[action='#{add_payment_admin_participant_path(participants(:one))}'] button", text: "Add payment"
-    assert_select "a[href='#{edit_admin_participant_payment_path(participants(:one), payments(:open_payment))}']", count: 0
+    assert_select "form[action='#{add_payment_admin_participant_path(participants(:one))}'] button", count: 0
+    assert_select "a[href='#{edit_admin_payment_path(payments(:open_payment))}']", count: 0
   end
 
-  test "admin edit page for participant with manual payment shows edit payment link" do
+  test "admin edit page for participant with manual payment has no payment edit link" do
     sign_in users(:admin)
     get edit_admin_participant_path(participants(:four))
 
     assert_response :success
-    assert_select "a[href='#{edit_admin_participant_payment_path(participants(:four), payments(:manual_payment))}']", text: "Edit payment"
+    assert_select "a[href='#{edit_admin_payment_path(payments(:manual_payment))}']", count: 0
   end
 
   test "admin edit page for participant with only canceled payments shows record payment link" do
@@ -261,7 +295,7 @@ class Admin::ParticipantsControllerTest < ActionDispatch::IntegrationTest
     get edit_admin_participant_path(participants(:one))
 
     assert_response :success
-    assert_select "form[action='#{add_payment_admin_participant_path(participants(:one))}'] button", text: "Add payment"
+    assert_select "form[action='#{add_payment_admin_participant_path(participants(:one))}'] button", count: 0
   end
 
   test "admin edit page for visitor does not show record payment link" do
@@ -379,7 +413,7 @@ class Admin::ParticipantsControllerTest < ActionDispatch::IntegrationTest
     get admin_participants_path(status: "email_confirmed", sort: "status")
     assert_match "Bob Jones", response.body
     assert_match participants(:four).email, response.body
-    assert_select "tbody tr", text: /Bob Jones.*Email confirmed/m
+    assert_select "tbody tr", text: /Bob Jones.*Confirmed/m
 
     get admin_participants_path(sort: "status", direction: "asc")
     statuses = css_select("tbody tr td:nth-child(7)").map { |cell| cell.text.strip }

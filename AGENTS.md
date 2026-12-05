@@ -131,9 +131,9 @@ When the user expresses a new coding/UI/process preference in chat:
 - On the Admin Orders overview, show Orders still in draft as a collapsed disclosure with the same heading size as Deleted draft Orders.
 
 - Derive Participant status from User confirmation and valid paid tickets; allow canceled as the sole Admin override, independent of financial records.
-- Label participant status columns “Participant status”; in the Admin participants overview show a separate ticket payment status, shorten “Participation canceled” to “Canceled”, and stack participant actions vertically and outline the Add payment button.
+- Label participant status columns “Participant status”; shorten “Participation canceled” to “Canceled”, and place participant actions on the detail page.
 - Show the effective participant status with the shared colored badge on the Admin participant edit form.
-- In Admin participants, use collapsible checkbox filters for participant and payment status, preserve all overview filters and sorting when returning from participant or payment editing, use compact rectangular badges, and right-align the stacked actions.
+- In Admin participants, use a collapsible checkbox filter for participant status, preserve all overview filters and sorting when returning from participant or payment editing, and use compact rectangular badges.
 - Public participant lists include only effective statuses email_confirmed and paid; My registrations displays Unconfirmed, No paid ticket, Paid ticket, and Canceled.
 - In My registrations, place Participant status before Payment status.
 
@@ -164,3 +164,15 @@ When the user expresses a new coding/UI/process preference in chat:
 - Show the participant's name prominently on their edit form without making it editable.
 
 - Keep Mollie webhook simulation controls restricted to the development environment.
+
+- Keep the Admin Participants overview focused on identity, effective participant status, and shared registration notices; show Order payment details on related pages.
+- Keep Admin participant overview actions on the detail page and show concise, expandable notice summaries; limit overview previews and initially show four notices on details with a See all control.
+- Use a yellow sideways triangle for informational participant notices; omit participant-level payment status from Admin participant details.
+- In Admin participant notices, omit the dropdown chevron when the yellow information triangle is present; show overview See all only when notices are truncated, and open the detail page at the top with notices expanded.
+- In Admin participant views, display statuses as Unconfirmed, Confirmed, Paid, and Canceled; flag paid or confirmed participants whose registering User has not confirmed their email. Expanded detail notices end with a See less control.
+- Show the participant’s full name beneath the Admin Participant details heading in a slightly smaller font.
+- On Admin Payment details, show Mollie status simulation actions only for unpaid Payments, and refund/chargeback simulations only for paid Payments, including refunded or charged-back payments.
+- Show the Admin Participant detail name in a compact white block; make submitted Admin Order rows clickable while preserving nested links and controls.
+- Highlight nonzero refund and chargeback amounts on Admin Payment details with bold amber text and an amber-100 background.
+- In participant notices, describe processing payments as “Payment is still processing.”
+- Allow Admins to edit manual Payments recorded by an Admin through Payment-scoped routes from the Payment detail page; keep other Payments uneditable and retain the audit history.

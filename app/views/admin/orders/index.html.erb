@@ -72,7 +72,7 @@
           </thead>
           <tbody class="divide-y divide-gray-100 bg-white">
             <% @orders.each do |order| %>
-              <tr>
+              <tr class="cursor-pointer hover:bg-neutral-50" data-controller="clickable-row" data-clickable-row-url-value="<%= admin_order_path(order, **admin_orders_overview_params) %>" data-action="click->clickable-row#navigate">
                 <td class="px-4 py-3 text-sm text-neutral-900"><%= link_to "##{order.id}", admin_order_path(order, **admin_orders_overview_params), class: "text-brand-blue-700 hover:underline" %></td>
                 <td class="px-4 py-3 text-sm text-neutral-700 whitespace-nowrap"><%= eu_compact_datetime(order.created_at) %></td>
                 <td class="px-4 py-3 text-sm text-neutral-700 w-48 max-w-48"><%= link_to order.user.display_name, admin_user_path(order.user), class: "block truncate text-brand-blue-700 hover:underline", title: order.user.display_name %><span class="block max-w-48 break-all text-neutral-500" title="<%= order.user.email %>"><%= order.user.email %></span></td>
