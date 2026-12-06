@@ -682,9 +682,9 @@ class Admin::ParticipantsControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:admin)
     participant = participants(:three)
     participant.order.cancel!
-  
+
     get edit_admin_participant_path(participant)
-  
+
     assert_response :success
     assert_select "input[type='submit'][value='Delete participant']", count: 0
     assert_match "Canceled Orders and their ticket history are kept", response.body
