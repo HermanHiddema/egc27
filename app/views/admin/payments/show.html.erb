@@ -4,7 +4,10 @@
       <p class="text-sm"><%= link_to "Back to payments", admin_payments_path(**params.permit(:sort, :direction, :method, :status).to_h), class: "text-brand-blue-700 underline" %></p>
       <h1 class="text-4xl font-bold mt-2">Payment #<%= @payment.id %></h1>
     </div>
-    <span class="inline-flex rounded px-3 py-1 font-semibold <%= payment_status_badge_class(@payment) %>"><%= @payment.status.humanize %></span>
+    <div class="flex flex-wrap items-center gap-3">
+      <span class="inline-flex rounded px-3 py-1 font-semibold <%= payment_status_badge_class(@payment) %>"><%= @payment.status.humanize %></span>
+      <% if @payment.admin_recorded? %><%= link_to "Edit payment", edit_admin_payment_path(@payment, **params.permit(:sort, :direction, :method, :status).to_h), class: "btn-primary" %><% end %>
+    </div>
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
@@ -21,8 +24,8 @@
         <div><dt class="font-semibold text-neutral-700">Last updated</dt><dd class="text-neutral-900"><%= l(@payment.updated_at, format: :long) %></dd></div>
         <div><dt class="font-semibold text-neutral-700">Reference</dt><dd class="text-neutral-900"><%= @payment.reference.presence || "—" %></dd></div>
         <div><dt class="font-semibold text-neutral-700">Mollie Payment ID</dt><dd class="text-neutral-900 break-all"><%= @payment.mollie_payment_id.presence || "—" %></dd></div>
-        <div><dt class="font-semibold text-neutral-700">Refunded amount</dt><dd class="text-neutral-900"><%= @payment.amount_refunded_cents.nil? ? "Unknown" : Settlement.format_cents(@payment.amount_refunded_cents) %></dd></div>
-        <div><dt class="font-semibold text-neutral-700">Chargeback amount</dt><dd class="text-neutral-900"><%= @payment.amount_charged_back_cents.nil? ? "Unknown" : Settlement.format_cents(@payment.amount_charged_back_cents) %></dd></div>
+        <div class="<%= 'rounded-lg bg-amber-100 px-3 py-2' if @payment.amount_refunded_cents.to_i.positive? %>"><dt class="font-semibold text-neutral-700">Refunded amount</dt><dd class="<%= @payment.amount_refunded_cents.to_i.positive? ? 'font-bold text-amber-800' : 'text-neutral-900' %>"><%= @payment.amount_refunded_cents.nil? ? "Unknown" : Settlement.format_cents(@payment.amount_refunded_cents) %></dd></div>
+        <div class="<%= 'rounded-lg bg-amber-100 px-3 py-2' if @payment.amount_charged_back_cents.to_i.positive? %>"><dt class="font-semibold text-neutral-700">Chargeback amount</dt><dd class="<%= @payment.amount_charged_back_cents.to_i.positive? ? 'font-bold text-amber-800' : 'text-neutral-900' %>"><%= @payment.amount_charged_back_cents.nil? ? "Unknown" : Settlement.format_cents(@payment.amount_charged_back_cents) %></dd></div>
         <div><dt class="font-semibold text-neutral-700">Confirmation email</dt><dd class="text-neutral-900"><%= @payment.confirmation_sent? ? "Sent" : "Not sent" %></dd></div>
         <div>
           <dt class="font-semibold text-neutral-700">Settlement</dt>
@@ -50,24 +53,27 @@
   <% if Rails.env.development? && @payment.provider == "mollie" %>
     <section class="bg-brand-yellow-50 border border-brand-yellow-300 rounded-lg p-6 mt-6">
       <h2 class="text-xl font-semibold mb-2">Development: Simulate Mollie webhook</h2>
-      <p class="text-sm text-neutral-700 mb-4">These controls update local payment data. Enter the cumulative refunded or chargebacked amount, including previous amounts. A timeout is recorded as expired; paid payments remain paid.</p>
-      <div class="flex flex-wrap gap-2">
-        <% (Payment::STATUSES + ["timed_out"]).each do |event| %>
-          <%= button_to "Simulate #{event.humanize.downcase}", simulate_webhook_admin_payment_path(@payment), params: { event: event }, class: "btn-secondary" %>
-        <% end %>
-      </div>
-      <div class="flex flex-wrap gap-4 mt-4">
-        <% { "refunded" => "Refunded", "chargebacked" => "Chargebacked" }.each do |event, label| %>
-          <%= form_with url: simulate_webhook_admin_payment_path(@payment), class: "flex flex-wrap items-end gap-2" do |form| %>
-            <%= hidden_field_tag :event, event %>
-            <div>
-              <%= label_tag "#{event}_amount", "Total #{label.downcase} (€)", class: "block text-sm font-medium mb-1" %>
-              <%= text_field_tag :amount, nil, id: "#{event}_amount", inputmode: "decimal", required: true, class: "w-32 rounded border border-gray-300 px-3 py-2" %>
-            </div>
-            <%= form.submit "Simulate #{label.downcase}", class: "btn-secondary" %>
+      <p class="text-sm text-neutral-700 mb-4"><%= @payment.paid? ? "Enter the cumulative refunded or chargebacked amount, including previous amounts." : "These controls update local payment data. A timeout is recorded as expired." %></p>
+      <% unless @payment.paid? %>
+        <div class="flex flex-wrap gap-2">
+          <% (Payment::STATUSES + ["timed_out"]).each do |event| %>
+            <%= button_to "Simulate #{event.humanize.downcase}", simulate_webhook_admin_payment_path(@payment), params: { event: event }, class: "btn-secondary" %>
           <% end %>
+        </div>
+      <% else %>
+        <div class="flex flex-wrap gap-4 mt-4">
+          <% { "refunded" => "Refunded", "chargebacked" => "Chargebacked" }.each do |event, label| %>
+            <%= form_with url: simulate_webhook_admin_payment_path(@payment), class: "flex flex-wrap items-end gap-2" do |form| %>
+              <%= hidden_field_tag :event, event %>
+              <div>
+                <%= label_tag "#{event}_amount", "Total #{label.downcase} (€)", class: "block text-sm font-medium mb-1" %>
+                <%= text_field_tag :amount, nil, id: "#{event}_amount", inputmode: "decimal", required: true, class: "w-32 rounded border border-gray-300 px-3 py-2" %>
+              </div>
+              <%= form.submit "Simulate #{label.downcase}", class: "btn-secondary" %>
+            <% end %>
         <% end %>
       </div>
+      <% end %>
     </section>
   <% end %>
 

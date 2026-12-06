@@ -38,6 +38,19 @@ class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_equal ids[25, 10], response.parsed_body.map { |entry| entry.fetch("id") }
   end
 
+test "submitted order rows open their details and retain other links and actions" do
+  sign_in users(:admin)
+  order = orders(:three)
+  filters = { sort: "total", direction: "desc", status: ["awaiting"] }
+  get admin_orders_path(**filters)
+  assert_response :success
+  assert_select "tr[data-controller='clickable-row'][data-action='click->clickable-row#navigate'][data-clickable-row-url-value=?]", admin_order_path(order, **filters) do
+    assert_select "a[href=?]", admin_user_path(order.user)
+    assert_select "a[href=?]", new_admin_order_payment_path(order)
+    assert_select "form[action=?] button", cancel_admin_order_path(order)
+  end
+end
+
   test "order products link to participant ticket and participant details" do
     sign_in users(:admin)
     ticket = participant_tickets(:three)
@@ -74,11 +87,28 @@ class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_orders_path
     assert order.reload.cancelled?
     get admin_order_path(order)
-    assert_select "span.border-red-200.bg-red-50.text-red-800", text: "Order canceled"
+assert_select "span.border-red-200.bg-red-50.text-red-800", text: "Order canceled"
+assert_select "section", text: /Order history/ do
+  assert_select "li", text: /Order canceled.*#{Regexp.escape(users(:admin).display_name)}/
+end
     assert ticket.reload.invalidated_at
     assert_equal payment, order.payments.reload.sole
     assert_equal users(:admin).id.to_s, order.versions.reload.last.whodunnit
   end
+
+test "order history reads historical timestamped changes" do
+  sign_in users(:admin)
+  order = orders(:three)
+  timestamp = Time.zone.parse("2026-11-18 18:26:55")
+  PaperTrail::Version.create!(item_type: "Order", item_id: order.id, event: "update",
+    whodunnit: users(:admin).id.to_s, object_changes: YAML.dump({ "cancelled_at" => [nil, timestamp], "updated_at" => [timestamp - 1.minute, timestamp], "payment_date" => [nil, Date.new(2026, 11, 18)] }))
+
+  get admin_order_path(order)
+  assert_response :success
+  assert_select "section", text: /Order history/ do
+    assert_select "li", text: /Order canceled/
+  end
+end
 
   test "a non-admin cannot cancel an order" do
     sign_in users(:one)

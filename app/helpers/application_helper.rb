@@ -13,7 +13,7 @@ module ApplicationHelper
 
   ADMIN_PARTICIPANT_PAYMENT_STATUSES = %w[Visitor Unpaid Paid Reversed].freeze
   ADMIN_PARTICIPANT_STATUS_LABELS = {
-    "unconfirmed" => "Unconfirmed", "email_confirmed" => "Email confirmed", "paid" => "Valid ticket",
+    "unconfirmed" => "Unconfirmed", "email_confirmed" => "Confirmed", "paid" => "Paid",
     "canceled" => "Canceled"
   }.freeze
 

@@ -1,0 +1,25 @@
+<% compact = local_assigns.fetch(:compact, false) %>
+<% if RegistrationNotices.any?(notices) %>
+  <div class="<%= compact ? 'space-y-2' : 'space-y-3' %> text-sm">
+    <% { own: "This Participant", others: "Other Participants", orders: "Orders and Hostel bookings" }.each do |key, title| %>
+      <% if notices[key].any? %>
+        <div>
+          <h3 class="font-semibold <%= compact ? 'text-xs' : 'text-base' %>"><%= title %></h3>
+          <ul class="space-y-1">
+            <% notices[key].each do |item| %>
+              <li>
+                <% if item[:kind] == :warning %><span class="text-red-700" aria-label="Warning">&#9888;</span><% else %><span class="text-yellow-700" aria-label="Information">&#9654;</span><% end %>
+                <% if key == :others %><%= link_to [item[:participant].first_name, item[:participant].last_name].join(" "), admin_participant_path(item[:participant], **@overview_params), class: "text-brand-blue-700 underline" %>: <% end %>
+                <% if item[:order] %><%= link_to "Order ##{item[:order].id}", admin_order_path(item[:order]), class: "text-brand-blue-700 underline" %>: <% end %>
+                <%= item[:text] %>
+                <% if item[:bookings].present? %>(<% item[:bookings].each_with_index do |booking, index| %><%= ", " if index.positive? %><%= link_to "Hostel booking ##{booking.id}", admin_hostel_booking_path(booking), class: "text-brand-blue-700 underline" %><% end %>)<% end %>
+              </li>
+            <% end %>
+          </ul>
+        </div>
+      <% end %>
+    <% end %>
+  </div>
+<% else %>
+  <p class="text-neutral-700">No notices.</p>
+<% end %>

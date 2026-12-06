@@ -8,16 +8,16 @@ class Admin::ParticipantsController < ApplicationController
   before_action :set_overview_params, only: [:index, :show, :edit, :update, :destroy]
 
   def add_payment
-    return redirect_to edit_admin_participant_path(@participant), alert: "Only players can purchase a ticket." unless @participant.player?
-    return redirect_to edit_admin_participant_path(@participant), alert: "This participant already has a valid paid ticket." if @participant.valid_admission?
+    return redirect_to admin_participant_path(@participant), alert: "Only players can purchase a ticket." unless @participant.player?
+    return redirect_to admin_participant_path(@participant), alert: "This participant already has a valid paid ticket." if @participant.valid_admission?
 
-    orders = @participant.participant_tickets.where(invalidated_at: nil).joins(product: :order).where(orders: { cancelled_at: nil }).includes(product: { order: :payments }).map { |ticket| ticket.order }.compact.uniq.select { |order| order.payments.none?(&:paid?) }
+    orders = @participant.participant_tickets.where(invalidated_at: nil).joins(product: :order).where(orders: { cancelled_at: nil, status: "submitted" }).includes(product: { order: :payments }).map { |ticket| ticket.order }.compact.uniq.select { |order| order.payments.none?(&:paid?) }
     if orders.many?
       @payment_orders = orders
       render "admin/participants/select_payment_order"
       return
     elsif orders.one?
-      return redirect_to new_admin_order_payment_path(orders.first)
+      return redirect_to admin_order_path(orders.first), notice: "Review the entire Order before arranging payment."
     end
 
     order = nil
@@ -33,7 +33,7 @@ class Admin::ParticipantsController < ApplicationController
     end
     redirect_to edit_admin_order_path(order), notice: "Review the new ticket Order before submitting it."
   rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotSaved => e
-    redirect_to edit_admin_participant_path(@participant), alert: e.message
+    redirect_to admin_participant_path(@participant), alert: e.message
   end
 
   def index
@@ -42,7 +42,6 @@ class Admin::ParticipantsController < ApplicationController
     @countries = Participant.where.not(country: [nil, ""]).distinct.order(:country).pluck(:country)
     @country_filter = params[:country].to_s.upcase.presence
     @status_filters = @overview_params[:status] || []
-    @payment_status_filters = @overview_params[:payment_status] || []
     @type_filter = PARTICIPANT_TYPES.include?(params[:type]) ? params[:type] : nil
     @name_filter = params[:name].to_s.strip
     @sort = permitted_sort
@@ -60,22 +59,23 @@ class Admin::ParticipantsController < ApplicationController
 
     @participants = sorted_participants(participants).to_a
     @participants.select! { |participant| @status_filters.include?(participant.status) } if @status_filters.any?
-    if @payment_status_filters.any?
-      @participants.select! { |participant| @payment_status_filters.include?(helpers.admin_participant_payment_status(participant).first) }
-    end
     if @sort == "status"
       @participants.sort_by! do |participant|
         index = Participant::STATUSES.index(participant.status)
         [@direction == :desc ? -index : index, participant.last_name, participant.first_name, participant.id]
       end
     end
-    @latest_payments_by_participant_id = latest_payments_by_participant_id(@participants)
+    @registration_notices = RegistrationNotices.new(@participants)
+    if @overview_params[:notices].present?
+      @participants.select! { |participant| RegistrationNotices.any?(@registration_notices.for(participant)) == (@overview_params[:notices] == "yes") }
+    end
   end
 
   def show
     @participant = Participant.includes(:user, participant_tickets: { product: { order: [:payments, :products] } }).find(@participant.id)
     @tickets = @participant.participant_tickets.sort_by { |ticket| [ticket.created_at, ticket.id] }.reverse
     @valid_ticket = @tickets.find(&:valid_admission?)
+    @registration_notices = RegistrationNotices.new([@participant])
   end
 
   def edit
@@ -140,13 +140,12 @@ class Admin::ParticipantsController < ApplicationController
 
   def set_overview_params
     statuses = Array(params[:status]).select { |value| value.is_a?(String) && STATUS_FILTERS.include?(value) }.uniq
-    payment_statuses = Array(params[:payment_status]).select { |value| value.is_a?(String) && ApplicationHelper::ADMIN_PARTICIPANT_PAYMENT_STATUSES.include?(value) }.uniq
     @overview_params = {
       country: params[:country].to_s.upcase.presence,
       type: PARTICIPANT_TYPES.include?(params[:type]) ? params[:type] : nil,
       name: params[:name].to_s.strip.presence,
       status: statuses.presence,
-      payment_status: payment_statuses.presence,
+      notices: %w[yes no].include?(params[:notices]) ? params[:notices] : nil,
       sort: SORT_COLUMNS.include?(params[:sort]) ? params[:sort] : nil,
       direction: %w[asc desc].include?(params[:direction]) ? params[:direction] : nil
     }.compact
@@ -204,18 +203,5 @@ class Admin::ParticipantsController < ApplicationController
 
   def participant_params
     params.require(:participant).permit(:first_name, :last_name, :participant_type, :age_group, :country, :club, :rank, :egd_pin, :gender, :phone, :image_use_consent, :attendance_option, :admin_status)
-  end
-
-  def latest_payments_by_participant_id(participants)
-    participant_ids = participants.map(&:id)
-    return {} if participant_ids.empty?
-
-    Payment
-      .joins(order: :products)
-      .joins("INNER JOIN participant_tickets ON participant_tickets.id = products.productable_id AND products.productable_type = 'ParticipantTicket'")
-      .select(Arel.sql("DISTINCT ON (participant_tickets.participant_id) payments.*, participant_tickets.participant_id AS payee_id"))
-      .where(participant_tickets: { participant_id: participant_ids })
-      .order(Arel.sql("participant_tickets.participant_id, payments.created_at DESC, payments.id DESC"))
-      .index_by(&:payee_id)
   end
 end

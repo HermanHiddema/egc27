@@ -221,12 +221,11 @@ Rails.application.routes.draw do
     resources :participant_tickets, only: [:show]
     resources :participants, only: [:index, :show, :edit, :update, :destroy] do
       post :add_payment, on: :member
-      resources :payments, only: [:edit, :update]
       collection do
         post :sync_egd
       end
     end
-    resources :payments, only: [:index, :show] do
+    resources :payments, only: [:index, :show, :edit, :update] do
       post :simulate_webhook, on: :member
     end
     resources :orders, only: [:index, :show, :new, :create, :edit, :update] do

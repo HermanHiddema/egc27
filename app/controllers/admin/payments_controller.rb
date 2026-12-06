@@ -3,10 +3,8 @@ class Admin::PaymentsController < ApplicationController
   SORT_COLUMNS = %w[id date order_id amount payer].freeze
 
   before_action :require_admin!
-  before_action :set_participant, only: [:edit, :update]
   before_action :set_payment, only: [:edit, :update]
   before_action :require_manual_payment, only: [:edit, :update]
-  before_action :set_participant_overview_params, only: [:edit, :update]
 
   def index
     @payment_methods = Payment.where.not(payment_method: [nil, ""]).distinct.order(:payment_method).pluck(:payment_method)
@@ -62,10 +60,9 @@ class Admin::PaymentsController < ApplicationController
 
   def update
     @payment.assign_attributes(payment_params)
-    @payment.status = "paid"
 
     if @payment.save
-      redirect_to admin_participants_path(**@participant_overview_params), notice: "Payment was successfully updated."
+      redirect_to admin_payment_path(@payment, **payment_overview_params), notice: "Payment was successfully updated."
     else
       add_european_date_errors(@payment)
       render :edit, status: :unprocessable_entity
@@ -73,6 +70,10 @@ class Admin::PaymentsController < ApplicationController
   end
 
   private
+
+  def payment_overview_params
+    params.permit(:sort, :direction, :method, :status).to_h
+  end
 
   def permitted_method_filter
     return "blank" if params[:method] == "blank"
@@ -92,25 +93,16 @@ class Admin::PaymentsController < ApplicationController
     params[:direction] == "asc" ? :asc : :desc
   end
 
-  def set_participant_overview_params
-    @participant_overview_params = params.permit(:country, :type, :name, :sort, :direction, status: [], payment_status: []).to_h
-  end
-
-  def set_participant
-    @participant = Participant.find_by!(uuid: params[:participant_id])
-  end
-
   def set_payment
-    @payment = @participant.payments.find(params[:id])
+    @payment = Payment.find(params[:id])
   end
 
-  # Mollie owns the state of its own payments, so only manually recorded
-  # payments can be edited here.
+  # Require a manual payment with a verifiable admin creation audit.
   def require_manual_payment
-    return if @payment.manual?
+    return if @payment.admin_recorded?
 
     redirect_to admin_order_path(@payment.order),
-      alert: "Payments made through Mollie cannot be edited."
+      alert: "Only manual Payments recorded by an Admin can be edited."
   end
 
   def payment_params
