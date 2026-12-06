@@ -81,6 +81,7 @@ class LegacyOrderConversion
     products = order.products.includes(:productable).to_a
     return "expected exactly one original product" unless products.one?
     product = products.first
+    return "legacy hostel bookings were submitted with commitment to pay" if product.productable_type == "HostelBooking"
     item = product.productable
     return "missing or inconsistent item/owner" unless item && owner_id(product) == order.user_id
     return "timestamps do not match original migration" unless product.created_at == order.created_at && item.created_at == order.created_at
