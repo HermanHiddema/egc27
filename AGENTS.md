@@ -164,3 +164,5 @@ When the user expresses a new coding/UI/process preference in chat:
 - Show the participant's name prominently on their edit form without making it editable.
 
 - Keep Mollie webhook simulation controls restricted to the development environment.
+
+- Show User IDs in the Admin Users overview so task output can be matched to accounts.

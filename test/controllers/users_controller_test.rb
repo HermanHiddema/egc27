@@ -60,4 +60,16 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "label[for='user_password_confirmation']", text: "New password confirmation"
   end
+test "index shows user IDs alongside the matching accounts" do
+  sign_in users(:admin)
+  get users_path(role: "all")
+
+  assert_response :success
+  assert_select "thead th", text: "User ID"
+  assert_select "tbody tr" do |rows|
+    row = rows.find { |item| item.text.include?(users(:one).email) }
+    assert_not_nil row
+    assert_equal users(:one).id.to_s, row.css("td")[3].text.strip
+  end
+end
 end
