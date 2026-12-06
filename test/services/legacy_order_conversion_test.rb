@@ -38,12 +38,37 @@ class LegacyOrderConversionTest < ActiveSupport::TestCase
     assert_not Order.exists?(@order.id)
   end
 
-  test "payment history and audit history exclude orders" do
+  test "payment history excludes orders" do
     Payment.create!(order: @order, amount_cents: @product.price_cents, description: "test", status: "failed")
     output = StringIO.new
     LegacyOrderConversion.new(apply: true, output: output).call
     assert_match(/payment history/, output.string)
     assert_equal "submitted", @order.reload.status
+  end
+
+  test "audit history excludes otherwise eligible orders" do
+    references = [
+      { item_type: "Order", item_id: @order.id },
+      { item_type: "Product", item_id: @product.id },
+      { item_type: "ParticipantTicket", item_id: @ticket.id },
+      { item_type: "Participant", item_id: @participant.id, order_id: @order.id }
+    ]
+    original_order = @order.attributes
+    original_product = @product.attributes
+
+    references.each do |reference|
+      version = PaperTrail::Version.create!(**reference, event: "update")
+      original_version = version.attributes
+      output = StringIO.new
+
+      LegacyOrderConversion.new(apply: true, output: output).call
+
+      assert_includes output.string, "Skip order #{@order.id}: audit history requires review"
+      assert_equal original_order, @order.reload.attributes
+      assert_equal original_product, @product.reload.attributes
+      assert_equal original_version, version.reload.attributes
+      version.delete
+    end
   end
 test "multiple original orders consolidate without recreating their products" do
   other = orders(:one)
