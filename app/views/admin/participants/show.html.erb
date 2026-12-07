@@ -12,11 +12,14 @@
     <section id="notices" class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mb-6">
       <h2 class="text-2xl font-semibold mb-4">Notices</h2>
       <% notices = @registration_notices.for(@participant) %>
-      <div data-notices-preview><%= render "notices", notices: RegistrationNotices.slice(notices, offset: 0, limit: 4) %></div>
+      <% preview_notices = RegistrationNotices.slice(notices, offset: 0, limit: 4) %>
+      <div data-notices-preview><%= render "notices", notices: preview_notices %></div>
       <% if notices.values.sum(&:size) > 4 %>
-        <details class="group mt-3" data-controller="notice-disclosure" <%= "open" if params[:expand_notices] == "1" %>>
+        <% remaining_notices = RegistrationNotices.slice(notices, offset: 4, limit: notices.values.sum(&:size)) %>
+        <% continued_group = preview_notices.select { |_, items| items.any? }.keys.last == remaining_notices.find { |_, items| items.any? }&.first %>
+        <details class="group mt-3 <%= 'open:mt-1' if continued_group %>" data-controller="notice-disclosure" <%= "open" if params[:expand_notices] == "1" %>>
           <summary class="cursor-pointer text-brand-blue-700 underline font-semibold group-open:hidden">See all notices</summary>
-          <div class="mt-3"><%= render "notices", notices: RegistrationNotices.slice(notices, offset: 4, limit: notices.values.sum(&:size)) %></div>
+          <div><%= render "notices", notices: remaining_notices, hide_titles: preview_notices.select { |_, items| items.any? }.keys %></div>
           <button type="button" class="mt-3 cursor-pointer text-brand-blue-700 underline font-semibold" data-action="notice-disclosure#collapse">See less</button>
         </details>
       <% end %>

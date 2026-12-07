@@ -83,6 +83,10 @@ class Admin::BasketsControllerTest < ActionDispatch::IntegrationTest
     assert_equal users(:two).email, participant.email
     assert_equal order, participant.current_order
     assert_equal participant, order.products.sole.productable.participant
+
+    get edit_admin_order_path(order)
+    assert_select "a[href=?]", admin_participant_path(participant), text: "#{participant.first_name} #{participant.last_name}"
+    assert_select "a[href=?][aria-label=?]", edit_admin_order_product_path(order, order.products.sole), "Edit participant ticket for #{participant.first_name} #{participant.last_name}"
   end
 
   test "invalid admin registration returns the shared form without creating partial records" do

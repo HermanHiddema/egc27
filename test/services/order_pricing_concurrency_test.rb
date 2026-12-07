@@ -49,7 +49,7 @@ class OrderPricingConcurrencyTest < ActiveSupport::TestCase
     end
 
     backend_pid = payment_attempted.pop
-    wait_for_lock_wait(backend_pid)
+    ActiveRecord::Base.cache { wait_for_lock_wait(backend_pid) }
     assert repricing_called.empty?, "checkout reached repricing without acquiring the Order lock"
     assert payment_completed.empty?, "checkout completed while repricing held the Order lock"
     release << true
@@ -78,9 +78,11 @@ class OrderPricingConcurrencyTest < ActiveSupport::TestCase
   def wait_for_lock_wait(backend_pid)
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 5
     loop do
-      wait_event_type = ActiveRecord::Base.connection.select_value(
-        "SELECT wait_event_type FROM pg_stat_activity WHERE pid = #{Integer(backend_pid)}"
-      )
+      wait_event_type = ActiveRecord::Base.uncached do
+        ActiveRecord::Base.connection.select_value(
+          "SELECT wait_event_type FROM pg_stat_activity WHERE pid = #{Integer(backend_pid)}"
+        )
+      end
       return if wait_event_type == "Lock"
       break if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
 

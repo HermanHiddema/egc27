@@ -1,10 +1,10 @@
 <% compact = local_assigns.fetch(:compact, false) %>
 <% if RegistrationNotices.any?(notices) %>
   <div class="<%= compact ? 'space-y-2' : 'space-y-3' %> text-sm">
-    <% { own: "This Participant", others: "Other Participants", orders: "Orders and Hostel bookings" }.each do |key, title| %>
+    <% { own: "This Participant", others: (compact ? "Other Participants" : "Other Participants from the same User"), orders: "Orders and Hostel bookings" }.each do |key, title| %>
       <% if notices[key].any? %>
         <div>
-          <h3 class="font-semibold <%= compact ? 'text-xs' : 'text-base' %>"><%= title %></h3>
+          <% unless local_assigns.fetch(:hide_titles, []).include?(key) %><h3 class="font-semibold <%= compact ? 'text-xs' : 'text-base' %>"><%= title %></h3><% end %>
           <ul class="space-y-1">
             <% notices[key].each do |item| %>
               <li>

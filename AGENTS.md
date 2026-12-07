@@ -179,3 +179,5 @@ When the user expresses a new coding/UI/process preference in chat:
 - Allow Admins to edit manual Payments recorded by an Admin through Payment-scoped routes from the Payment detail page; keep other Payments uneditable and retain the audit history.
 
 - Exclude legacy hostel booking Orders from the registration-to-draft conversion; those bookings were submitted with commitment to pay.
+
+- On Admin participant details, label notices for other registrations “Other Participants from the same User” and avoid repeated headings when expanding notices.

@@ -12,7 +12,7 @@ module BasketsHelper
   end
 
   def basket_participant_path(order, participant, admin: false)
-    admin ? edit_admin_participant_path(participant) : participant_path(participant)
+    admin ? admin_participant_path(participant) : participant_path(participant)
   end
 
   def basket_edit_product_path(order, product, admin: false)
