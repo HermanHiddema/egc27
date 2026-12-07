@@ -712,6 +712,19 @@ end
     assert_match "successful payment", response.body
   end
 
+  test "admin edit page explains that a canceled submitted order prevents deletion" do
+    sign_in users(:admin)
+    participant = participants(:three)
+    participant.order.cancel!
+
+    get edit_admin_participant_path(participant)
+
+    assert_response :success
+    assert_select "input[type='submit'][value='Delete participant']", count: 0
+    assert_match "Canceled Orders and their ticket history are kept", response.body
+    assert_no_match "open or pending payment", response.body
+  end
+
   test "admin edit page hides deletion for participants with an open payment" do
     sign_in users(:admin)
 

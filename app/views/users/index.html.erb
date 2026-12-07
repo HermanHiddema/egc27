@@ -24,6 +24,7 @@
             <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700">Display name</th>
             <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700">Email</th>
             <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700">Role</th>
+            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700">User ID</th>
             <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700">Actions</th>
           </tr>
         </thead>
@@ -33,6 +34,7 @@
               <td class="px-4 py-3 text-sm text-neutral-900"><%= user.display_name %></td>
               <td class="px-4 py-3 text-sm text-neutral-700"><%= user.email %></td>
               <td class="px-4 py-3 text-sm text-neutral-700"><%= user.role %></td>
+              <td class="px-4 py-3 text-sm text-neutral-700"><%= user.id %></td>
               <td class="px-4 py-3 text-sm text-neutral-700">
                 <%= link_to "Edit", edit_user_path(user), class: "text-brand-blue-600 hover:text-brand-red-600 transition" %>
               </td>

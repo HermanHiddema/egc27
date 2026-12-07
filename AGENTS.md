@@ -165,6 +165,7 @@ When the user expresses a new coding/UI/process preference in chat:
 
 - Keep Mollie webhook simulation controls restricted to the development environment.
 
+- Show User IDs in the Admin Users overview so task output can be matched to accounts.
 - Keep the Admin Participants overview focused on identity, effective participant status, and shared registration notices; show Order payment details on related pages.
 - Keep Admin participant overview actions on the detail page and show concise, expandable notice summaries; limit overview previews and initially show four notices on details with a See all control.
 - Use a yellow sideways triangle for informational participant notices; omit participant-level payment status from Admin participant details.
@@ -176,3 +177,5 @@ When the user expresses a new coding/UI/process preference in chat:
 - Highlight nonzero refund and chargeback amounts on Admin Payment details with bold amber text and an amber-100 background.
 - In participant notices, describe processing payments as “Payment is still processing.”
 - Allow Admins to edit manual Payments recorded by an Admin through Payment-scoped routes from the Payment detail page; keep other Payments uneditable and retain the audit history.
+
+- Exclude legacy hostel booking Orders from the registration-to-draft conversion; those bookings were submitted with commitment to pay.
