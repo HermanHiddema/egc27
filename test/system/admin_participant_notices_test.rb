@@ -30,6 +30,7 @@ test "expanded detail notices replace see all with see less" do
   find("#notices summary", text: "See all notices").click
   assert_no_text "See all notices"
   assert_selector "#notices details[open]"
+  assert_selector "#notices h3", text: "Other Participants from the same User", count: 1
   click_on "See less"
   assert_text "See all notices"
   assert_no_selector "#notices details[open]"

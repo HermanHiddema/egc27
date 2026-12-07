@@ -62,6 +62,7 @@ test "notice previews are limited and link to details while details reveal the r
   get admin_participant_path(participant)
   assert_select "section", text: /Notices/ do
     assert_select "[data-notices-preview] li", maximum: 4
+    assert_select "h3", text: "Other Participants from the same User", count: 1
     assert_select "details summary[class~='group-open:hidden']", text: "See all notices"
     assert_select "details button[data-action='notice-disclosure#collapse']", text: "See less"
     assert_select "details li", minimum: 1
