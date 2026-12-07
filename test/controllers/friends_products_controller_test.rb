@@ -149,7 +149,7 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     patch friend_membership_recognition_admin_participant_path(participant, membership_id: membership.id), params: {
       friend_membership: { show_badge: "1", show_in_sponsor_list: "1", tier: "gold" }
     }
-    assert_redirected_to admin_participant_path(participant)
+    assert_redirected_to admin_friend_membership_path(membership)
     assert membership.reload.show_badge?
     assert membership.show_in_sponsor_list?
     assert_equal "bronze", membership.tier

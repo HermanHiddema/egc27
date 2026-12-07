@@ -57,6 +57,16 @@ class FriendBenefitsTest < ActiveSupport::TestCase
     assert_equal 5_000, product.reload.price_cents
   end
 
+  test "version 1 pairs drinks and Bossche Bol without changing the historical definitions" do
+    purchase("bronze")
+    benefits = FriendBenefits.new(@participant).combined_entitlements.index_by { |benefit| benefit.fetch("id") }
+    assert_equal 2, benefits.fetch("drink_and_bossche_bol").fetch("quantity")
+    assert_equal "Welcome drink and Bossche Bol", benefits.fetch("drink_and_bossche_bol").fetch("description")
+    assert_not benefits.key?("welcome_drink")
+    assert_not benefits.key?("bossche_bol")
+    assert_equal %w[welcome_drink bossche_bol], FriendsProgram.benefits("v1", "bronze").first(2).map { |benefit| benefit.fetch("id") }
+  end
+
   private
 
   def purchase(tier, **preferences)

@@ -1,0 +1,40 @@
+<% resolver = FriendBenefits.new(participant) %>
+<% active = resolver.active_membership %>
+<% donations = participant.donations.includes(product: :order).order(:created_at, :id) %>
+<% if active || donations.any? %>
+  <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mt-6">
+    <% if active %>
+      <% memberships = participant.friend_memberships.includes(product: { order: :payments }).order(:created_at, :id).to_a %>
+      <% other_memberships = memberships.reject { |membership| membership.id == active.id || membership.product.nil? } %>
+      <h2 class="text-2xl font-semibold mb-4">Friend benefits</h2>
+      <p class="mb-3"><strong>Active Friends tier:</strong> <%= link_to active.tier.capitalize, friend_membership_path(active), class: "text-brand-blue-700 underline" %></p>
+      <% if other_memberships.any? %>
+        <p class="mb-3"><strong>Other friend memberships:</strong>
+          <% other_memberships.each_with_index do |membership, index| %><%= ", " if index.positive? %><%= link_to membership.tier.capitalize, friend_membership_path(membership), class: "text-brand-blue-700 underline" %> (<%= membership.purchase_status %>)<% end %>
+        </p>
+      <% end %>
+      <% if resolver.valid_memberships.map(&:tier).uniq.one? %>
+        <h3 class="font-semibold mb-2">Benefits</h3>
+        <ul class="list-disc pl-5 mb-5"><% resolver.combined_entitlements.each do |benefit| %><li><%= benefit.fetch("quantity") %> × <%= benefit.fetch("description") %><% if benefit["duration_minutes"] %> (<%= benefit["duration_minutes"] %> minutes)<% end %></li><% end %></ul>
+      <% else %>
+        <h3 class="font-semibold mb-2">Combined entitlements</h3>
+        <ul class="list-disc pl-5 mb-5"><% resolver.combined_entitlements.each do |benefit| %><li><%= benefit.fetch("quantity") %> × <%= benefit.fetch("description") %><% if benefit["duration_minutes"] %> (<%= benefit["duration_minutes"] %> minutes)<% end %></li><% end %></ul>
+        <h3 class="font-semibold mb-2">Packages by membership</h3>
+        <% resolver.benefits_by_membership.each do |membership, benefits| %>
+          <div class="mb-4"><p class="font-medium"><%= membership.tier.capitalize %> · benefits <%= membership.benefits_version %></p>
+            <ul class="list-disc pl-5 text-sm"><% benefits.each do |benefit| %><li><%= benefit.fetch("quantity") %> × <%= benefit.fetch("description") %><% if benefit["duration_minutes"] %> (<%= benefit["duration_minutes"] %> minutes)<% end %></li><% end %></ul>
+          </div>
+        <% end %>
+      <% end %>
+    <% end %>
+    <% if donations.any? %>
+      <% if active %><hr class="my-5 border-gray-200"><% end %>
+      <h2 class="text-2xl font-semibold mb-2">Donations</h2>
+      <ul class="divide-y divide-gray-200"><% donations.each do |donation| %>
+        <li class="py-3"><%= donation.product ? Settlement.format_cents(donation.product.price_cents) : "Donation" %> · Sponsor list: <%= donation.show_in_sponsor_list? ? "Yes" : "No" %>
+          <% if donation.order %> · <%= link_to "Order ##{donation.order.id}", (donation.order.draft? ? order_path : submitted_order_path(donation.order)), class: "text-brand-blue-700 underline" %><% end %>
+        </li>
+      <% end %></ul>
+    <% end %>
+  </section>
+<% end %>

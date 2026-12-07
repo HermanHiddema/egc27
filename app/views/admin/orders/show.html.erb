@@ -48,6 +48,9 @@
             <% elsif product.productable.is_a?(HostelBooking) %>
               <%= link_to "Hostel booking ##{product.productable.id}", admin_hostel_booking_path(product.productable), class: "font-semibold text-brand-blue-700 underline" %>
               <p class="text-sm text-neutral-600"><%= eu_date_range(product.productable.arrival_date, product.productable.departure_date) %> · <%= hostel_booking_options(product.productable) %></p>
+            <% elsif product.productable.is_a?(FriendMembership) %>
+              <% membership = product.productable %>
+              <%= link_to "#{membership.tier.capitalize} Friends membership", admin_friend_membership_path(membership), class: "font-semibold text-brand-blue-700 underline" %> for <%= link_to "#{membership.participant.first_name} #{membership.participant.last_name}", admin_participant_path(membership.participant), class: "font-semibold text-brand-blue-700 underline" %>
             <% else %>
               <%= link_to product.productable.description, admin_participant_path(product.productable.participant), class: "font-semibold text-brand-blue-700 underline" %>
             <% end %>

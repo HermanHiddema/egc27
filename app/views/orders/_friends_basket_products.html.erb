@@ -1,0 +1,35 @@
+<% if FriendsProgram.enabled? || (admin && @order.user_id == current_user.id) || donation_products.any? || membership_products.any? %>
+  <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-8" data-friends-basket-sections>
+  <% [["Donations", donation_products, "donation"], ["Friends memberships", membership_products, "membership"]].each do |heading, items, kind| %>
+    <section class="min-w-0 bg-white border border-gray-200 rounded-lg p-5 md:p-7 shadow-sm">
+      <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+        <h2 class="text-xl font-semibold text-brand-blue-900"><%= heading %></h2>
+        <% if FriendsProgram.enabled? || (admin && @order.user_id == current_user.id) %>
+          <% if admin && @order.new_record? %>
+            <%= button_to (kind == "donation" ? "Add donation" : "Join Friends"), admin_orders_path, params: { order: { user_id: @order.user_id }, next_step: kind }, class: "btn-secondary text-sm" %>
+          <% else %>
+            <%= link_to (kind == "donation" ? "Add donation" : "Join Friends"), (admin ? (kind == "donation" ? new_donation_admin_order_path(@order) : new_membership_admin_order_path(@order)) : (kind == "donation" ? new_donation_order_path : new_membership_order_path)), class: "btn-secondary text-sm" %>
+          <% end %>
+        <% end %>
+      </div>
+      <% if items.any? %>
+        <ul class="divide-y divide-gray-200">
+          <% items.each do |product| %>
+            <% item = product.productable %>
+            <li class="py-4 flex flex-wrap items-center justify-between gap-4">
+              <div class="min-w-0 break-words"><p class="font-semibold"><%= item.participant.first_name %> <%= item.participant.last_name %> · <%= kind == "membership" ? "#{item.tier.capitalize} Friends membership" : "Donation" %></p>
+                <p class="text-sm text-neutral-600">Sponsor list: <%= item.show_in_sponsor_list? ? "Yes" : "No" %><% if kind == "membership" %> · Friends badge: <%= item.show_badge? ? "Yes" : "No" %> · Benefits <%= item.benefits_version %><% if (active = FriendBenefits.new(item.participant).active_membership) %> · Current paid tier: <%= active.tier.capitalize %><% end %><% end %></p></div>
+              <div class="ml-auto flex items-center gap-4">
+                <%= button_to (admin ? remove_product_admin_order_path(@order, product_id: product.id) : remove_product_order_path(product_id: product.id)), method: :delete, class: "rounded p-2 text-red-700 hover:bg-red-50", aria: { label: "Remove #{kind} for #{item.participant.first_name} #{item.participant.last_name}" }, title: "Remove #{kind}", form: { data: { turbo_confirm: "Remove this #{kind} from the basket?" } } do %>
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 7.5h15m-13.5 0 .75 12h10.5l.75-12M9 7.5V4.875A1.875 1.875 0 0 1 10.875 3h2.25A1.875 1.875 0 0 1 15 4.875V7.5m-6 3v5.25m6-5.25v5.25" /></svg>
+                <% end %>
+                <span class="whitespace-nowrap text-lg font-bold text-brand-blue-900"><%= Settlement.format_cents(product.price_cents) %></span>
+              </div>
+            </li>
+          <% end %>
+        </ul>
+      <% else %><p class="text-neutral-600">No <%= heading.downcase %> in this basket.</p><% end %>
+    </section>
+  <% end %>
+  </div>
+<% end %>

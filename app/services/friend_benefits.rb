@@ -25,7 +25,7 @@ class FriendBenefits
   end
 
   def benefits_by_membership
-    valid_memberships.to_h { |membership| [membership, membership.benefits] }
+    valid_memberships.to_h { |membership| [membership, display_benefits(membership)] }
   end
 
   def combined_entitlements
@@ -37,5 +37,26 @@ class FriendBenefits
         combined[key] = benefit.dup
       end
     end.values
+  end
+
+  private
+
+  # Version 1 promised these together; retain the historical definition while
+  # presenting the paired items as one entitlement.
+  def display_benefits(membership)
+    benefits = membership.benefits
+    return benefits unless membership.benefits_version == "v1"
+
+    drink = benefits.find { |benefit| benefit["id"] == "welcome_drink" }
+    bol = benefits.find { |benefit| benefit["id"] == "bossche_bol" }
+    return benefits unless drink && bol && drink["quantity"] == bol["quantity"]
+
+    benefits.filter_map do |benefit|
+      if benefit.equal?(drink)
+        drink.merge("id" => "drink_and_bossche_bol", "description" => "Welcome drink and Bossche Bol")
+      elsif !benefit.equal?(bol)
+        benefit
+      end
+    end
   end
 end

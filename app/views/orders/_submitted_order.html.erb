@@ -25,9 +25,13 @@
               <% when HostelBooking %>
                 <%= link_to "Hostel booking ##{product.productable.id} · #{eu_date_range(product.productable.arrival_date, product.productable.departure_date)}", hostel_booking_path(product.productable), class: "block truncate font-semibold text-brand-blue-800 hover:underline" %>
                 <p class="truncate text-sm text-neutral-600"><%= product.productable.nights %> nights · <%= hostel_booking_options(product.productable) %></p>
-              <% when Donation, FriendMembership %>
+              <% when FriendMembership %>
+                <% membership = product.productable %>
+                <p class="font-semibold text-brand-blue-800"><%= link_to "#{membership.tier.capitalize} Friends membership", friend_membership_path(membership), class: "hover:underline" %> for <%= link_to "#{membership.participant.first_name} #{membership.participant.last_name}", participant_path(membership.participant), class: "hover:underline" %></p>
+                <p class="text-sm text-neutral-600">Sponsor list: <%= membership.show_in_sponsor_list? ? "Yes" : "No" %> · Friends badge: <%= membership.show_badge? ? "Yes" : "No" %></p>
+              <% when Donation %>
                 <%= link_to product.productable.description, participant_path(product.productable.participant), class: "block truncate font-semibold text-brand-blue-800 hover:underline" %>
-                <p class="text-sm text-neutral-600">Sponsor list: <%= product.productable.show_in_sponsor_list? ? "Yes" : "No" %><% if product.productable.is_a?(FriendMembership) %> · Friends badge: <%= product.productable.show_badge? ? "Yes" : "No" %><% end %></p>
+                <p class="text-sm text-neutral-600">Sponsor list: <%= product.productable.show_in_sponsor_list? ? "Yes" : "No" %></p>
               <% end %>
             </div>
             <span class="shrink-0 whitespace-nowrap font-medium">€ <%= format("%.2f", product.price_cents / 100.0) %></span>

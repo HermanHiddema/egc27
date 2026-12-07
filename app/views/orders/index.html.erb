@@ -22,7 +22,12 @@
                     when HostelBooking then "#{product.productable.description} · #{hostel_booking_options(product.productable)}"
                     else product.productable.description
                   end %>
-                  <li class="max-w-full truncate" title="<%= summary %>"><%= summary %></li>
+                  <li class="max-w-full truncate" title="<%= summary %>">
+                    <% if product.productable.is_a?(FriendMembership) %>
+                      <% membership = product.productable %>
+                      <%= link_to "#{membership.tier.capitalize} Friends membership", friend_membership_path(membership), class: "text-brand-blue-700 hover:underline" %> for <%= link_to "#{membership.participant.first_name} #{membership.participant.last_name}", participant_path(membership.participant), class: "text-brand-blue-700 hover:underline" %>
+                    <% else %><%= summary %><% end %>
+                  </li>
                 <% end %>
               </ul>
               <%= render "orders/payment_summary", order: order %>

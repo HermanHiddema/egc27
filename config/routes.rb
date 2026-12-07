@@ -170,6 +170,7 @@ Rails.application.routes.draw do
     end
     resource :payment, only: [:new, :create], controller: "payments"
   end
+  resources :friend_memberships, only: [:show]
   resources :payments, only: [] do
     collection do
       post :webhook
@@ -220,6 +221,7 @@ Rails.application.routes.draw do
   resources :sponsors, except: [:show]
 
   namespace :admin do
+    resources :friend_memberships, only: [:show]
     resources :users, only: [:show]
     resources :articles, only: [:index]
     resources :participant_tickets, only: [:show]

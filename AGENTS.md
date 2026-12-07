@@ -185,3 +185,9 @@ When the user expresses a new coding/UI/process preference in chat:
 - Place the donation Other amount beside its option and disable it for preset amounts. Show Friends tiers as light, tier-colored rounded buttons.
 - In Friends forms, use “After production deadlines, physical or printed materials can not be changed to reflect changes here”. For disabled Friends basket checkout, say “Admin preview only. Submission and payment are disabled until Friends features are enabled.”
 - Include Cancel links back to the originating basket on Friends and donation forms, and combine required-field errors into grammatical sentences.
+- On User participant pages, show Friend benefits only for an active membership and Donations only when present; simplify benefits for one membership and link tiers to read-only membership details.
+- Present the version 1 welcome drink and Bossche Bol as one benefit while preserving historical benefit definitions.
+- On Admin participant details, link active and other Friends tiers at the top to Admin membership details, simplify benefits for one tier, and edit recognition on the membership page with context for inactive tiers.
+- In shopping baskets, order sections as participant tickets, hostel bookings, Donations, then Friends memberships; place Donations and Friends memberships side by side when space allows.
+- In User submitted Orders and Admin Order details, link Friends membership labels to membership details and participant names to participant details. Separate Friends and Donations on participant details with a line above Donations.
+- In the Admin Orders overview, keep the Products column free of links and label Friends products “Donation” and “<tier> membership”.

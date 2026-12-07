@@ -33,4 +33,24 @@ class FriendsFormsTest < ApplicationSystemTestCase
     assert_equal "1", mark.style("opacity")["opacity"]
     assert_text "After production deadlines, physical or printed materials can not be changed to reflect changes here"
   end
+
+  test "basket puts Donations and Friends side by side when there is room" do
+    page.current_window.resize_to(1400, 1000)
+    visit new_admin_order_path
+    headings = all("[data-basket-content] h2").map(&:text)
+    assert_operator headings.index("Participant tickets"), :<, headings.index("Hostel bookings")
+    assert_operator headings.index("Hostel bookings"), :<, headings.index("Donations")
+    assert_operator headings.index("Donations"), :<, headings.index("Friends memberships")
+    cards = all("[data-friends-basket-sections] > section")
+    assert_equal 2, cards.size
+    positions = cards.map { |card| card.evaluate_script("this.getBoundingClientRect().toJSON()") }
+    assert_in_delta positions[0]["top"], positions[1]["top"], 1
+    assert_operator positions[1]["left"], :>, positions[0]["left"]
+
+    page.current_window.resize_to(390, 844)
+    positions = cards.map { |card| card.evaluate_script("this.getBoundingClientRect().toJSON()") }
+    assert_operator positions[1]["top"], :>, positions[0]["bottom"]
+  ensure
+    page.current_window.resize_to(1400, 1400)
+  end
 end

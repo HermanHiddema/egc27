@@ -83,6 +83,10 @@
                         <% if product.productable.is_a?(ParticipantTicket) %>
                           <% participant = product.productable.participant %>
                           Ticket: <%= participant.first_name %> <%= participant.last_name %>
+                        <% elsif product.productable.is_a?(FriendMembership) %>
+                          <%= product.productable.tier.capitalize %> membership
+                        <% elsif product.productable.is_a?(Donation) %>
+                          Donation
                         <% else %>
                           <%= product.productable.description %>
                         <% end %>
