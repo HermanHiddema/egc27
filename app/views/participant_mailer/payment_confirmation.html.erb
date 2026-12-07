@@ -9,6 +9,9 @@
   <% @hostel_bookings.each do |booking| %>
     <strong>Hostel booking:</strong> <%= booking.description %><br>
   <% end %>
+  <% @friends_products.each do |product| %>
+    <strong><%= product.productable.is_a?(Donation) ? "Donation" : "Friends membership" %>:</strong> <%= product.productable.description %> · <%= Settlement.format_cents(product.price_cents) %><br>
+  <% end %>
   <strong>Order details:</strong> <%= @payment.description %><br>
   <strong>Amount paid:</strong> <%= @payment.amount_formatted %>
 </p>

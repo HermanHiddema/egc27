@@ -1,0 +1,190 @@
+require "test_helper"
+
+class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    @previous_flag = ENV["FRIENDS_ENABLED"]
+  end
+
+  teardown do
+    @previous_flag ? ENV["FRIENDS_ENABLED"] = @previous_flag : ENV.delete("FRIENDS_ENABLED")
+  end
+
+  test "regular users cannot open or create Friends products while disabled" do
+    ENV.delete("FRIENDS_ENABLED")
+    sign_in users(:one)
+    assert_no_difference ["Order.count", "Donation.count", "Product.count"] do
+      get new_donation_order_path
+      assert_response :not_found
+      post create_donation_order_path, params: { donation: { participant_id: participants(:one).uuid, amount_option: "20" } }
+      assert_response :not_found
+    end
+  end
+
+  test "Friends form cancel links return to the user's basket" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    [new_donation_order_path, new_membership_order_path].each do |path|
+      get path
+      assert_response :success
+      assert_select "a[href=?]", order_path, text: "Cancel"
+    end
+  end
+
+  test "enabled users can create and remove a donation without an edit action" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    assert_difference ["Donation.count", "Product.count"], 1 do
+      post create_donation_order_path, params: { donation: { participant_id: participants(:one).uuid, amount_option: "other", custom_amount: "37.50", show_in_sponsor_list: "1" } }
+    end
+    assert_redirected_to order_path
+    product = users(:one).orders.drafts.sole.products.find_by!(productable_type: "Donation")
+    assert_equal 3_750, product.price_cents
+    assert product.productable.show_in_sponsor_list?
+    get order_path
+    assert_response :success
+    assert_select "a[title='Edit donation']", false
+    assert_difference ["Donation.count", "Product.count"], -1 do
+      delete remove_product_order_path(product_id: product.id)
+    end
+  end
+
+  test "an invalid donation does not leave an empty draft" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    assert_no_difference ["Order.count", "Donation.count", "Product.count"] do
+      post create_donation_order_path, params: { donation: { participant_id: participants(:one).uuid, amount_option: "other", custom_amount: "0" } }
+    end
+    assert_response :unprocessable_entity
+  end
+
+  test "missing required donation fields explain what to fill in" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    post create_donation_order_path, params: { donation: { participant_id: "", amount_option: "" } }
+    assert_response :unprocessable_entity
+    assert_match "Choose a participant and a donation amount.", response.body
+
+    post create_donation_order_path, params: { donation: { participant_id: "", amount_option: "other", custom_amount: "" } }
+    assert_response :unprocessable_entity
+    assert_match "Choose a participant and enter the other donation amount in euros.", response.body
+
+    post create_donation_order_path, params: { donation: { participant_id: participants(:one).uuid, amount_option: "other", custom_amount: "", show_in_sponsor_list: "1" } }
+    assert_response :unprocessable_entity
+    assert_match "Enter the other donation amount in euros", response.body
+    assert_select "input[name='donation[amount_option]'][value='other'][checked]"
+    assert_select "input[name='donation[show_in_sponsor_list]'][type='checkbox'][checked]"
+  end
+
+  test "missing required Friends fields explain what to fill in" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    post create_membership_order_path, params: { friend_membership: { participant_id: "", tier: "", show_badge: "1" } }
+    assert_response :unprocessable_entity
+    assert_match "Choose a participant and a Friends tier.", response.body
+    assert_select "input[name='friend_membership[show_badge]'][type='checkbox'][checked]"
+  end
+
+  test "changing a draft membership requires removal and recreation" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    attrs = { participant_id: participants(:one).uuid, tier: "white", show_badge: "1" }
+    post create_membership_order_path, params: { friend_membership: attrs }
+    assert_redirected_to order_path
+    order = users(:one).orders.drafts.sole
+    original = order.products.find_by!(productable_type: "FriendMembership")
+
+    post create_membership_order_path, params: { friend_membership: attrs.merge(tier: "gold") }
+    assert_response :unprocessable_entity
+    assert_equal 1, order.products.where(productable_type: "FriendMembership").count
+
+    delete remove_product_order_path(product_id: original.id)
+    assert_redirected_to order_path
+    post create_membership_order_path, params: { friend_membership: attrs.merge(tier: "gold", show_badge: "0") }
+    assert_redirected_to order_path
+    replacement = order.products.find_by!(productable_type: "FriendMembership").productable
+    assert_equal "gold", replacement.tier
+    assert_not replacement.show_badge?
+  end
+
+  test "disabled admins can preview only their own draft and cannot submit it" do
+    ENV.delete("FRIENDS_ENABLED")
+    admin = users(:admin)
+    participant = participants(:one).dup
+    participant.assign_attributes(user: admin, email: admin.email, uuid: SecureRandom.uuid, egd_pin: nil)
+    participant.save!
+    own_order = admin.draft_order!
+    other_order = users(:one).draft_order!
+    sign_in admin
+
+    get new_membership_admin_order_path(other_order)
+    assert_response :not_found
+    get new_membership_admin_order_path(own_order)
+    assert_response :success
+    assert_match "Admin preview only", response.body
+    assert_select "a[href=?]", edit_admin_order_path(own_order), text: "Cancel"
+    get new_donation_admin_order_path(own_order)
+    assert_response :success
+    assert_select "a[href=?]", edit_admin_order_path(own_order), text: "Cancel"
+
+    post create_membership_admin_order_path(own_order), params: {
+      friend_membership: { participant_id: participant.uuid, tier: "white", show_badge: "1" }
+    }
+    assert_redirected_to edit_admin_order_path(own_order)
+    assert_equal 5_000, own_order.products.find_by!(productable_type: "FriendMembership").price_cents
+    get edit_admin_order_path(own_order)
+    assert_match "Admin preview only. Submission and payment are disabled until Friends features are enabled.", response.body
+    patch submit_admin_order_path(own_order), params: { confirmed_total_cents: own_order.total_cents }
+    assert own_order.reload.draft?
+  end
+
+  test "admins may correct recognition but cannot change a purchased tier" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    participant = participants(:one)
+    order = participant.user.draft_order!
+    membership = FriendMembership.create!(participant: participant, tier: "bronze")
+    order.products.create!(productable: membership)
+    order.submit!
+    original_amount = order.total_cents
+    sign_in users(:admin)
+    patch friend_membership_recognition_admin_participant_path(participant, membership_id: membership.id), params: {
+      friend_membership: { show_badge: "1", show_in_sponsor_list: "1", tier: "gold" }
+    }
+    assert_redirected_to admin_participant_path(participant)
+    assert membership.reload.show_badge?
+    assert membership.show_in_sponsor_list?
+    assert_equal "bronze", membership.tier
+    assert_equal original_amount, order.reload.total_cents
+    assert membership.versions.exists?
+  end
+
+  test "a regular user cannot correct recognition" do
+    membership = FriendMembership.create!(participant: participants(:one), tier: "white")
+    sign_in users(:one)
+    patch friend_membership_recognition_admin_participant_path(participants(:one), membership_id: membership.id), params: {
+      friend_membership: { show_badge: "1" }
+    }
+    assert_not membership.reload.show_badge?
+  end
+
+  test "Admin manual payment supports a donation Order only while Friends is enabled" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    order = users(:one).draft_order!
+    order.products.create!(productable: Donation.create!(participant: participants(:one)), price_cents: 2_000)
+    order.submit!
+    sign_in users(:admin)
+
+    ENV.delete("FRIENDS_ENABLED")
+    post admin_order_payments_path(order), params: { confirmed_total_cents: 2_000, payment: {
+      description: "Cash donation", payment_method: "cash", payment_date: Date.current
+    } }
+    assert_response :unprocessable_entity
+    assert_empty order.payments
+
+    ENV["FRIENDS_ENABLED"] = "true"
+    post admin_order_payments_path(order), params: { confirmed_total_cents: 2_000, payment: {
+      description: "Cash donation", payment_method: "cash", payment_date: Date.current
+    } }
+    assert_redirected_to admin_order_path(order)
+    assert_equal 2_000, order.payments.completed.sole.amount_cents
+  end
+end

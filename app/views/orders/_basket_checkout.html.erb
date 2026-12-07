@@ -2,7 +2,10 @@
 <% if @products.any? && !current_user.confirmed? && ticket_products.any? %>
   <p class="mt-4 text-sm text-amber-800">Confirm your email address before paying for participant tickets.</p>
 <% end %>
-<% if @products.any? %>
+<% if @order.friends_products_blocked? %>
+  <p class="mt-4 rounded bg-amber-50 p-3 text-amber-900">Admin preview only. Submission and payment are disabled until Friends features are enabled.</p>
+  <button class="w-full btn-primary mt-5 opacity-50" disabled>Book with commitment to pay</button>
+<% elsif @products.any? %>
   <%= form_with url: submit_order_path, method: :post, data: { turbo: false }, class: "mt-5" do |form| %>
     <%= form.hidden_field :confirmed_total_cents, value: @order.total_cents %>
     <%= form.button "Book with commitment to pay", type: "submit", class: "w-full btn-primary px-3 py-3 text-center whitespace-normal break-words", disabled: @requires_confirmation %>

@@ -181,3 +181,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - Exclude legacy hostel booking Orders from the registration-to-draft conversion; those bookings were submitted with commitment to pay.
 
 - On Admin participant details, label notices for other registrations “Other Participants from the same User” and avoid repeated headings when expanding notices.
+- In Friends and donation forms, align round visibility checkboxes with their labels, show a green check inside the green circle when selected, and place explanations below; show missing required fields clearly.
+- Place the donation Other amount beside its option and disable it for preset amounts. Show Friends tiers as light, tier-colored rounded buttons.
+- In Friends forms, use “After production deadlines, physical or printed materials can not be changed to reflect changes here”. For disabled Friends basket checkout, say “Admin preview only. Submission and payment are disabled until Friends features are enabled.”
+- Include Cancel links back to the originating basket on Friends and donation forms, and combine required-field errors into grammatical sentences.

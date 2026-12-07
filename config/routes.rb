@@ -178,6 +178,10 @@ Rails.application.routes.draw do
   end
   resource :order, only: [:show], controller: "orders" do
     get :new_participant
+    get :new_donation, to: "friends_products#new_donation"
+    post :create_donation, to: "friends_products#create_donation"
+    get :new_membership, to: "friends_products#new_membership"
+    post :create_membership, to: "friends_products#create_membership"
     get :edit_product
     patch :update_product
     post :add_participant
@@ -221,6 +225,8 @@ Rails.application.routes.draw do
     resources :participant_tickets, only: [:show]
     resources :participants, only: [:index, :show, :edit, :update, :destroy] do
       post :add_payment, on: :member
+      patch "friend_memberships/:membership_id/recognition", to: "friends_recognitions#update_membership", on: :member, as: :friend_membership_recognition
+      patch "donations/:donation_id/recognition", to: "friends_recognitions#update_donation", on: :member, as: :donation_recognition
       collection do
         post :sync_egd
       end
@@ -229,6 +235,10 @@ Rails.application.routes.draw do
       post :simulate_webhook, on: :member
     end
     resources :orders, only: [:index, :show, :new, :create, :edit, :update] do
+      get :new_donation, to: "friends_products#new_donation", on: :member
+      post :create_donation, to: "friends_products#create_donation", on: :member
+      get :new_membership, to: "friends_products#new_membership", on: :member
+      post :create_membership, to: "friends_products#create_membership", on: :member
       get :owners, on: :collection
       member do
         get :history

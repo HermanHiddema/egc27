@@ -4,6 +4,7 @@ class Admin::OrderPaymentsController < ApplicationController
   before_action :set_order
 
   def new
+    return redirect_to admin_order_path(@order), alert: "Friends purchases are currently disabled" if @order.friends_products_blocked?
     OrderRepricingService.call(order: @order) if @order.submitted?
     @order.association(:products).reset
     load_products
@@ -21,6 +22,8 @@ class Admin::OrderPaymentsController < ApplicationController
     price_changed = false
     ActiveRecord::Base.transaction do
       @order.with_lock do
+        raise ActiveRecord::RecordNotSaved, "Friends purchases are currently disabled" if @order.friends_products_blocked?
+        raise ActiveRecord::RecordNotSaved, @order.friends_purchase_error if @order.friends_purchase_error
         raise ActiveRecord::RecordNotSaved, "Submit the draft Order before recording payment." if @order.draft?
         raise ActiveRecord::RecordNotSaved, "This Order is canceled." if @order.cancelled?
         raise ActiveRecord::RecordNotSaved, "This Order already has a successful Payment." if @order.payments.completed.exists?

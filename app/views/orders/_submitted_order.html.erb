@@ -25,6 +25,9 @@
               <% when HostelBooking %>
                 <%= link_to "Hostel booking ##{product.productable.id} · #{eu_date_range(product.productable.arrival_date, product.productable.departure_date)}", hostel_booking_path(product.productable), class: "block truncate font-semibold text-brand-blue-800 hover:underline" %>
                 <p class="truncate text-sm text-neutral-600"><%= product.productable.nights %> nights · <%= hostel_booking_options(product.productable) %></p>
+              <% when Donation, FriendMembership %>
+                <%= link_to product.productable.description, participant_path(product.productable.participant), class: "block truncate font-semibold text-brand-blue-800 hover:underline" %>
+                <p class="text-sm text-neutral-600">Sponsor list: <%= product.productable.show_in_sponsor_list? ? "Yes" : "No" %><% if product.productable.is_a?(FriendMembership) %> · Friends badge: <%= product.productable.show_badge? ? "Yes" : "No" %><% end %></p>
               <% end %>
             </div>
             <span class="shrink-0 whitespace-nowrap font-medium">€ <%= format("%.2f", product.price_cents / 100.0) %></span>
@@ -41,7 +44,9 @@
       <h2 class="text-xl font-semibold text-brand-blue-900 mb-4">Payment</h2>
       <%= render "orders/payment_summary", order: @order, large_primary: true, show_history: true %>
       <% payment_action = @order.payment_action %>
-      <% if payment_action.in?([:pay, :retry, :resume]) %>
+      <% if @order.friends_products_blocked? %>
+        <p class="mt-3 text-sm text-amber-900">Friends payment is temporarily disabled.</p>
+      <% elsif payment_action.in?([:pay, :retry, :resume]) %>
         <%= button_to order_payment_action_label(payment_action), pay_submitted_order_path(@order), method: :post, params: { confirmed_total_cents: @order.total_cents }, class: "w-full btn-primary mt-5", data: { turbo: false } %>
         <% if @show_simulation_controls %>
           <%= render "simulation_controls", url: pay_submitted_order_path(@order), request_params: { confirmed_total_cents: @order.total_cents } %>

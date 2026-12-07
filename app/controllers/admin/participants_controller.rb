@@ -100,6 +100,8 @@ class Admin::ParticipantsController < ApplicationController
     unless @participant.deletable?
       alert = if @participant.charged_back?
         "Participants with charged-back payments cannot be deleted."
+      elsif @participant.donations.exists? || @participant.friend_memberships.exists?
+        "Participants with Donations or Friends memberships cannot be deleted while those products exist."
       elsif @participant.refunded?
         "Participants with refunded payments cannot be deleted."
       elsif @participant.paid?

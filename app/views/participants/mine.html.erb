@@ -21,6 +21,7 @@
               <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700">Type</th>
               <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700">Participant status</th>
               <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700">Payment status</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700">Friends</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100 bg-white">
@@ -35,6 +36,7 @@
                 <td class="px-4 py-3 text-sm whitespace-nowrap">
                   <%= render "participants/payment_status", participant: participant %>
                 </td>
+                <td class="px-4 py-3 text-sm"><%= friend_tier_badge(FriendBenefits.new(participant).active_membership) %></td>
               </tr>
             <% end %>
           </tbody>

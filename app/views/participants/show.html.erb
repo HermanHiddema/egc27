@@ -90,5 +90,6 @@
         <% end %>
       <% end %>
     </div>
+    <%= render "participants/friend_benefits", participant: @participant, admin: false if @personal_details_visible && (@participant.friend_memberships.exists? || @participant.donations.exists? || FriendsProgram.enabled?) %>
   </div>
 </div>

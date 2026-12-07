@@ -1,0 +1,45 @@
+<% resolver = FriendBenefits.new(participant) %>
+<% memberships = participant.friend_memberships.includes(product: { order: :payments }).order(:created_at, :id) %>
+<% donations = participant.donations.includes(product: :order).order(:created_at, :id) %>
+<section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mt-6">
+  <h2 class="text-2xl font-semibold mb-4">Friend benefits</h2>
+  <p class="mb-3"><strong>Active Friends tier:</strong> <%= resolver.active_membership ? friend_tier_badge(resolver.active_membership) : "None" %></p>
+  <% if admin %><p class="mb-3"><strong>Conference badge:</strong> <%= resolver.conference_badge_type == :friends ? "Friends" : "Regular" %></p><% end %>
+  <% if resolver.valid_memberships.any? %>
+    <h3 class="font-semibold mb-2">Combined entitlements</h3>
+    <ul class="list-disc pl-5 mb-5"><% resolver.combined_entitlements.each do |benefit| %><li><%= benefit.fetch("quantity") %> × <%= benefit.fetch("description") %><% if benefit["duration_minutes"] %> (<%= benefit["duration_minutes"] %> minutes)<% end %></li><% end %></ul>
+    <h3 class="font-semibold mb-2">Packages by membership</h3>
+    <% resolver.benefits_by_membership.each do |membership, benefits| %>
+      <div class="mb-4"><p class="font-medium"><%= membership.tier.capitalize %> · benefits <%= membership.benefits_version %></p>
+        <ul class="list-disc pl-5 text-sm"><% benefits.each do |benefit| %><li><%= benefit.fetch("quantity") %> × <%= benefit.fetch("description") %><% if benefit["duration_minutes"] %> (<%= benefit["duration_minutes"] %> minutes)<% end %></li><% end %></ul>
+      </div>
+    <% end %>
+  <% else %><p class="text-neutral-600 mb-4">No paid Friends benefits yet.</p><% end %>
+  <% if memberships.any? %>
+    <h3 class="font-semibold mb-2">Friends memberships</h3>
+    <ul class="space-y-4 mb-5"><% memberships.each do |membership| %>
+      <li class="border-t pt-3"><strong><%= membership.tier.capitalize %></strong> · <%= membership.purchase_status %> · benefits <%= membership.benefits_version %>
+        <% if membership.order %> · <%= link_to "Order ##{membership.order.id}", (admin ? admin_order_path(membership.order) : (membership.order.draft? ? order_path : submitted_order_path(membership.order))), class: "text-brand-blue-700 underline" %><% end %>
+        <p class="text-sm">Friends badge: <%= membership.show_badge? ? "Yes" : "No" %> · Sponsor list: <%= membership.show_in_sponsor_list? ? "Yes" : "No" %></p>
+        <% if admin %>
+          <%= form_with url: friend_membership_recognition_admin_participant_path(participant, membership_id: membership.id), method: :patch, class: "flex flex-wrap gap-3 items-center mt-2 text-sm" do |form| %>
+            <%= hidden_field_tag "friend_membership[show_badge]", "0" %><%= hidden_field_tag "friend_membership[show_in_sponsor_list]", "0" %>
+            <label><%= check_box_tag "friend_membership[show_badge]", "1", membership.show_badge? %> Show badge</label>
+            <label><%= check_box_tag "friend_membership[show_in_sponsor_list]", "1", membership.show_in_sponsor_list? %> Sponsor list</label>
+            <%= form.submit "Save recognition", class: "btn-secondary text-sm" %>
+          <% end %>
+        <% end %>
+      </li>
+    <% end %></ul>
+  <% end %>
+  <% if donations.any? %>
+    <h3 class="font-semibold mb-2">Donations</h3>
+    <ul class="space-y-3"><% donations.each do |donation| %>
+      <li class="border-t pt-3"><%= donation.product ? Settlement.format_cents(donation.product.price_cents) : "Donation" %> · Sponsor list: <%= donation.show_in_sponsor_list? ? "Yes" : "No" %>
+        <% if donation.order %> · <%= link_to "Order ##{donation.order.id}", (admin ? admin_order_path(donation.order) : (donation.order.draft? ? order_path : submitted_order_path(donation.order))), class: "text-brand-blue-700 underline" %><% end %>
+        <% if admin %><%= form_with url: donation_recognition_admin_participant_path(participant, donation_id: donation.id), method: :patch, class: "flex gap-3 items-center mt-2 text-sm" do |form| %><%= hidden_field_tag "donation[show_in_sponsor_list]", "0" %><label><%= check_box_tag "donation[show_in_sponsor_list]", "1", donation.show_in_sponsor_list? %> Sponsor list</label><%= form.submit "Save recognition", class: "btn-secondary text-sm" %><% end %><% end %>
+      </li>
+    <% end %></ul>
+  <% end %>
+  <% unless admin %><p class="mt-4 text-sm text-neutral-600">To change recognition preferences after purchase, please contact the organizers. Draft items can be removed from the shopping basket and replaced.</p><% end %>
+</section>
