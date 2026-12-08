@@ -16,7 +16,7 @@
       <% if @products.empty? %>
         <div class="rounded-lg border border-brand-yellow-300 bg-brand-yellow-50 p-5 text-brand-yellow-950">
           <p class="font-semibold">Your shopping basket is empty.</p>
-          <p class="mt-1">Add a participant ticket or book hostel accommodation to get started.</p>
+          <p class="mt-1"><%= FriendsProgram.enabled? ? "Add a participant ticket, hostel booking, or other product to get started" : "Add a participant ticket or book hostel accommodation to get started." %></p>
         </div>
       <% end %>
     </div>

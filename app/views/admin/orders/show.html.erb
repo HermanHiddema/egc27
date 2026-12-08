@@ -38,7 +38,7 @@
     <h2 class="text-xl font-semibold mb-4">Products</h2>
     <ul class="divide-y divide-gray-200">
       <% @products.each do |product| %>
-        <li class="py-4 flex flex-wrap justify-between gap-4">
+        <li id="product-<%= product.id %>" class="py-4 flex flex-wrap justify-between gap-4">
           <div>
             <% if product.productable.is_a?(ParticipantTicket) %>
               <% participant = product.productable.participant %>

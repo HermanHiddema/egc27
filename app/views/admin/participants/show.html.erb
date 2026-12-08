@@ -54,21 +54,27 @@
       <% end %>
     </section>
     <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
-      <h2 class="text-2xl font-semibold mb-4">Ticket orders</h2>
-      <% if @tickets.any? { |ticket| ticket.product&.order } %>
+      <h2 class="text-2xl font-semibold mb-4"><%= FriendsProgram.enabled? ? "Orders" : "Ticket orders" %></h2>
+      <% if @order_products.any? %>
         <ul class="space-y-3">
-          <% @tickets.each do |ticket| %>
-            <% if (order = ticket.product&.order) %>
-              <li class="flex flex-wrap items-center gap-3">
-                <%= link_to "Order ##{order.id}", admin_order_path(order), class: "text-brand-blue-700 underline" %>
-                <span>(<%= link_to "Ticket ##{ticket.id}", admin_participant_ticket_path(ticket), class: "text-brand-blue-700 underline" %>)</span>
-                <% if ticket.invalidated_at %><span class="text-sm text-neutral-600">Ticket invalidated</span><% end %>
-              </li>
-            <% end %>
+          <% @order_products.each do |product| %>
+            <% productable = product.productable %>
+            <% product_label, product_path = if productable.is_a?(ParticipantTicket)
+              ["Ticket ##{productable.id}", admin_participant_ticket_path(productable)]
+            elsif productable.is_a?(FriendMembership)
+              ["#{productable.tier.capitalize} membership ##{productable.id}", admin_friend_membership_path(productable)]
+            else
+              ["Donation ##{productable.id}", admin_order_path(product.order, anchor: "product-#{product.id}")]
+            end %>
+            <li class="flex flex-wrap items-center gap-3">
+              <%= link_to "Order ##{product.order.id}", admin_order_path(product.order), class: "text-brand-blue-700 underline" %>
+              <span>(<%= link_to product_label, product_path, class: "text-brand-blue-700 underline" %>)</span>
+              <% if productable.is_a?(ParticipantTicket) && productable.invalidated_at %><span class="text-sm text-neutral-600">Ticket invalidated</span><% end %>
+            </li>
           <% end %>
         </ul>
       <% else %>
-        <p class="text-neutral-700">No ticket orders.</p>
+        <p class="text-neutral-700"><%= FriendsProgram.enabled? ? "No Orders." : "No ticket orders." %></p>
       <% end %>
     </section>
     <%= render "participants/friend_benefits", participant: @participant, admin: true %>
