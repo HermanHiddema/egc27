@@ -55,7 +55,7 @@ gem "net-ssh", ">= 7.3.6"
 gem "thruster", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem "image_processing", "~> 2.2"
+gem "image_processing", "~> 2.3"
 # Requires the libvips system package on non-Docker setups.
 gem "ruby-vips", ">= 2.1"
 
