@@ -17,7 +17,7 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select ".header-mobile-event-info span", text: "24 July"
     assert_select ".header-mobile-event-info span", text: "7 August"
     assert_select "a[aria-label='Discord'][href='https://discord.gg/m8cpSVbhMY']"
-    assert_select "a[aria-label='WhatsApp'][href='https://chat.whatsapp.com/LPdN50HJlFaFvcaRVhmkPC']"
+    assert_select "a[aria-label='WhatsApp'][href='https://chat.whatsapp.com/FirfnbAg4kE0QhpKcGWBem']"
   end
 
   test "footer separates social links from footer navigation" do
