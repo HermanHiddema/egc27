@@ -140,7 +140,7 @@ module ApplicationHelper
     "instagram" => ["Instagram", "https://www.instagram.com/egc2027?igsh=eGlzeTN0MWJtZmc5&utm_source=qr"],
     "x" => ["X (Twitter)", "https://x.com/egc2027?s=21"],
     "discord" => ["Discord", "https://discord.gg/m8cpSVbhMY"],
-    "whatsapp" => ["WhatsApp", "https://chat.whatsapp.com/LPdN50HJlFaFvcaRVhmkPC"]
+    "whatsapp" => ["WhatsApp", "https://chat.whatsapp.com/FirfnbAg4kE0QhpKcGWBem"]
   }.freeze
   SOCIAL_MEDIA_ICON_PATHS = {
     "x" => "M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z",
