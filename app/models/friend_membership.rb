@@ -58,9 +58,10 @@ class FriendMembership < ApplicationRecord
   end
 
   def qualifying_payment_status
-    return :unpaid unless order && !order.cancelled?
+    membership_order = association(:product).loaded? ? product&.order : order
+    return :unpaid unless membership_order && !membership_order.cancelled?
 
-    payment = order.payments.find(&:paid?)
+    payment = membership_order.payments.find(&:paid?)
     return :unpaid unless payment
     return :unknown if payment.amount_refunded_cents.nil? || payment.amount_charged_back_cents.nil?
     reversed = payment.amount_refunded_cents + payment.amount_charged_back_cents
