@@ -40,6 +40,9 @@ class Admin::OrdersController < ApplicationController
 
   def create
     owner = User.find(order_params[:user_id].presence || current_user.id)
+    if params[:next_step].in?(%w[donation membership]) && !FriendsProgram.enabled? && owner.id != current_user.id
+      return redirect_to new_admin_order_path, alert: "Friends preview is available only in your own draft Order."
+    end
     owner.with_lock do
       if (draft = owner.orders.drafts.first)
         @order = Order.new(user: owner, status: "draft")
@@ -53,6 +56,8 @@ class Admin::OrdersController < ApplicationController
     destination = case params[:next_step]
     when "participant" then new_participant_admin_order_path(@order)
     when "hostel" then new_admin_order_hostel_booking_path(@order)
+    when "donation" then new_donation_admin_order_path(@order)
+    when "membership" then new_membership_admin_order_path(@order)
     else edit_admin_order_path(@order)
     end
     redirect_to destination
@@ -72,6 +77,16 @@ class Admin::OrdersController < ApplicationController
   def edit
     return redirect_to admin_order_path(@order), alert: "Only draft Orders can be edited." unless @order.editable?
 
+    old_total = @order.total_cents
+    old_benefits_versions = FriendMembership.joins(:product).where(products: { order_id: @order.id }).pluck(:id, :benefits_version).to_h
+    OrderRepricingService.call(order: @order)
+    new_benefits_versions = FriendMembership.joins(:product).where(products: { order_id: @order.id }).pluck(:id, :benefits_version).to_h
+    if old_benefits_versions != new_benefits_versions && flash[:friends_benefits_changed] != "alert"
+      flash.now[:notice] = "Friends benefits changed. Review the updated package before submitting."
+      flash.now[:friends_benefits_changed] = "notice"
+    elsif old_total != @order.total_cents
+      flash.now[:notice] = "Prices changed. Review the updated total before submitting."
+    end
     load_order_form
   end
 
@@ -166,6 +181,12 @@ class Admin::OrdersController < ApplicationController
     @order.with_lock do
       raise ActiveRecord::RecordNotSaved, "Only draft Orders can be submitted." unless @order.editable?
       OrderRepricingService.call(order: @order)
+      versions = params[:confirmed_benefits_versions]
+      confirmed_versions = versions.nil? ? {} : (versions.to_unsafe_h if versions.is_a?(ActionController::Parameters))
+      if confirmed_versions != @order.membership_benefits_versions
+        flash[:friends_benefits_changed] = "alert"
+        return redirect_to edit_admin_order_path(@order), alert: "Friends benefits changed. Review the updated package before submitting."
+      end
       if params[:confirmed_total_cents].to_s != @order.total_cents.to_s
         return redirect_to edit_admin_order_path(@order), alert: "The Order total changed. Review the complete Order before submitting."
       end
@@ -269,8 +290,10 @@ class Admin::OrdersController < ApplicationController
     products = orders.flat_map { |order| order.products.to_a }
     ActiveRecord::Associations::Preloader.new(records: products, associations: :productable).call
 
-    tickets = products.filter_map { |product| product.productable if product.productable.is_a?(ParticipantTicket) }
-    ActiveRecord::Associations::Preloader.new(records: tickets, associations: :participant).call if tickets.any?
+    participant_items = products.filter_map do |product|
+      product.productable if product.productable.is_a?(ParticipantTicket) || product.productable.is_a?(Donation) || product.productable.is_a?(FriendMembership)
+    end
+    ActiveRecord::Associations::Preloader.new(records: participant_items, associations: :participant).call if participant_items.any?
   end
 
   def status_filter_key(order)

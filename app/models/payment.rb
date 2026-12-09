@@ -67,6 +67,7 @@ class Payment < ApplicationRecord
   validates :amount_cents, numericality: { only_integer: true, greater_than: 0 }
   validate :covers_full_order_amount, if: :will_save_change_to_amount_cents?
   validate :order_is_submitted
+  validate :friends_purchase_eligible, on: :create
   validates :amount_refunded_cents, :amount_charged_back_cents,
     numericality: { only_integer: true, greater_than_or_equal_to: 0 }, allow_nil: true
   validates :description, presence: true
@@ -183,6 +184,10 @@ class Payment < ApplicationRecord
       "#{participant.first_name} #{participant.last_name} (#{participant.participant_number})"
     end
     labels.concat(hostel_bookings.map { |booking| "Hostel booking ##{booking.id}" })
+    product_records = association(:products).loaded? ? products.to_a : products.includes(:productable).to_a
+    labels.concat(product_records.filter_map do |product|
+      product.productable.description if product.productable.is_a?(Donation) || product.productable.is_a?(FriendMembership)
+    end)
     labels.join(", ")
   end
 
@@ -293,6 +298,8 @@ class Payment < ApplicationRecord
   # checkout that was already started is still open. Returns nil for other
   # statuses or when the existing checkout has no URL.
   def resume_mollie_checkout!
+    raise ActiveRecord::RecordNotSaved, "Friends purchases are currently disabled" if order.friends_products_blocked?
+
     remote_payment = refresh_from_mollie!
 
     return if remote_payment.blank? || remote_payment.checkout_url.blank?
@@ -303,6 +310,8 @@ class Payment < ApplicationRecord
 
   # Starts a checkout at Mollie for this payment and returns its checkout URL.
   def start_mollie_checkout!(redirect_url:, webhook_url:)
+    raise ActiveRecord::RecordNotSaved, "Friends purchases are currently disabled" if order.friends_products_blocked?
+
     mollie_payment = Mollie::Payment.create(
       amount: { value: format("%d.%02d", amount_cents / 100, amount_cents % 100), currency: "EUR" },
       description: description,
@@ -325,6 +334,11 @@ class Payment < ApplicationRecord
   end
 
   private
+
+  def friends_purchase_eligible
+    error = order&.friends_purchase_error
+    errors.add(:base, error) if error
+  end
 
   def paid_status_is_final
     errors.add(:status, "cannot change after payment is paid") if status_in_database == "paid" && !paid?
@@ -410,7 +424,7 @@ class Payment < ApplicationRecord
     # Atomic check-and-set prevents duplicate emails under concurrent webhook/redirect updates.
     return unless Payment.where(id: id, confirmation_sent: false).update_all(confirmation_sent: true) == 1
 
-    if participants.exists?
+    if participants.exists? || products.where(productable_type: %w[Donation FriendMembership]).exists?
       ParticipantMailer.payment_confirmation(self).deliver_now
     elsif hostel_booking
       HostelBookingMailer.payment_confirmation(self).deliver_now

@@ -30,6 +30,12 @@ class OrderRepricingService
           product.reprice!(price_cents) if product.price_cents != price_cents
         when HostelBooking
           product.productable.reprice!(date: @date)
+        when FriendMembership
+          if @order.draft? && product.productable.benefits_version != FriendsProgram::CURRENT_BENEFITS_VERSION
+            product.productable.refresh_benefits_version!(FriendsProgram::CURRENT_BENEFITS_VERSION)
+          end
+          price_cents = product.productable.price_for
+          product.reprice!(price_cents) if product.price_cents != price_cents
         end
       end
       @order
@@ -53,6 +59,8 @@ class OrderRepricingService
           rooms: HostelBooking::ROOM_TYPES.index_with { |room_type| booking.public_send(room_type) },
           breakfasts: booking.breakfasts
         )
+      when FriendMembership
+        product.productable.price_for
       else
         product.price_cents
       end

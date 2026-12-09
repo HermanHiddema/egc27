@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_120100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -85,6 +85,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
     t.index ["settlement_id"], name: "index_chargebacks_on_settlement_id"
   end
 
+  create_table "donations", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.bigint "participant_id", null: false
+    t.boolean "show_in_sponsor_list", default: false, null: false
+    t.datetime "updated_at", null: false
+    t.index ["participant_id"], name: "index_donations_on_participant_id"
+  end
+
   create_table "event_groups", force: :cascade do |t|
     t.string "color"
     t.datetime "created_at", null: false
@@ -116,6 +124,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
     t.index ["ends_at"], name: "index_events_on_ends_at"
     t.index ["starts_at"], name: "index_events_on_starts_at"
     t.index ["user_id"], name: "index_events_on_user_id"
+  end
+
+  create_table "friend_memberships", force: :cascade do |t|
+    t.string "benefits_version", null: false
+    t.datetime "created_at", null: false
+    t.bigint "participant_id", null: false
+    t.boolean "show_badge", default: false, null: false
+    t.boolean "show_in_sponsor_list", default: false, null: false
+    t.string "tier", null: false
+    t.datetime "updated_at", null: false
+    t.index ["participant_id"], name: "index_friend_memberships_on_participant_id"
   end
 
   create_table "hostel_bookings", force: :cascade do |t|
@@ -315,7 +334,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
     t.datetime "updated_at", null: false
     t.index ["order_id"], name: "index_products_on_order_id"
     t.index ["productable_type", "productable_id"], name: "index_products_on_productable", unique: true
-    t.check_constraint "productable_type::text = ANY (ARRAY['ParticipantTicket'::character varying, 'HostelBooking'::character varying]::text[])", name: "products_supported_productable_types"
+    t.check_constraint "productable_type::text = ANY (ARRAY['ParticipantTicket'::character varying, 'HostelBooking'::character varying, 'Donation'::character varying, 'FriendMembership'::character varying]::text[])", name: "products_supported_productable_types"
   end
 
   create_table "refunds", force: :cascade do |t|
@@ -404,9 +423,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
   add_foreign_key "calendar_events", "event_groups"
   add_foreign_key "chargebacks", "payments", on_delete: :nullify
   add_foreign_key "chargebacks", "settlements"
+  add_foreign_key "donations", "participants"
   add_foreign_key "event_registrations", "events"
   add_foreign_key "event_registrations", "participants"
   add_foreign_key "events", "users"
+  add_foreign_key "friend_memberships", "participants"
   add_foreign_key "hostel_bookings", "users"
   add_foreign_key "menu_items", "menu_items", column: "parent_id"
   add_foreign_key "menu_items", "menus"

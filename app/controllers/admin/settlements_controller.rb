@@ -11,10 +11,15 @@ class Admin::SettlementsController < ApplicationController
 
   def show
     @settlement = Settlement.find(params[:id])
-    @payments = @settlement.payments.includes(:participants, :hostel_bookings).order(created_at: :desc, id: :desc)
+    @payments = @settlement.payments.includes(:participants, :hostel_bookings, products: :productable).order(created_at: :desc, id: :desc)
     @configured = MollieSettlementSync.configured?
-    @refunds = @settlement.refunds.includes(payment: [:participants, :hostel_bookings]).order(:mollie_created_at, :id)
-    @chargebacks = @settlement.chargebacks.includes(payment: [:participants, :hostel_bookings]).order(:mollie_created_at, :id)
+    @refunds = @settlement.refunds.includes(payment: [:participants, :hostel_bookings, { products: :productable }]).order(:mollie_created_at, :id)
+    @chargebacks = @settlement.chargebacks.includes(payment: [:participants, :hostel_bookings, { products: :productable }]).order(:mollie_created_at, :id)
+    payments = @payments.to_a + @refunds.filter_map(&:payment) + @chargebacks.filter_map(&:payment)
+    friends_items = payments.flat_map { |payment| payment.products.to_a }.filter_map do |product|
+      product.productable if product.productable.is_a?(Donation) || product.productable.is_a?(FriendMembership)
+    end
+    ActiveRecord::Associations::Preloader.new(records: friends_items, associations: :participant).call if friends_items.any?
   end
 
   def sync

@@ -1,5 +1,7 @@
 <% ticket_products = @products.select { |product| product.productable.is_a?(ParticipantTicket) } %>
 <% hostel_products = @products.select { |product| product.productable.is_a?(HostelBooking) } %>
+<% donation_products = @products.select { |product| product.productable.is_a?(Donation) } %>
+<% membership_products = @products.select { |product| product.productable.is_a?(FriendMembership) } %>
 <section class="bg-white border border-gray-200 rounded-lg p-5 md:p-7 shadow-sm">
   <div class="flex justify-between items-center gap-3 mb-4">
     <h2 class="text-xl font-semibold text-brand-blue-900">Participant tickets</h2>
@@ -37,6 +39,7 @@
   <% end %>
 </section>
 
+
 <section class="bg-white border border-gray-200 rounded-lg p-5 md:p-7 shadow-sm">
   <div class="flex justify-between items-center gap-3 mb-4">
     <h2 class="text-xl font-semibold text-brand-blue-900">Hostel bookings</h2>
@@ -69,3 +72,5 @@
     <p class="text-neutral-600">No hostel bookings in your basket.</p>
   <% end %>
 </section>
+
+<%= render "orders/friends_basket_products", order: @order, admin: admin, donation_products: donation_products, membership_products: membership_products %>

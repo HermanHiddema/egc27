@@ -52,6 +52,12 @@ class Order < ApplicationRecord
     draft? && payments.none?
   end
 
+  def membership_benefits_versions
+    return {} unless persisted?
+
+    FriendMembership.joins(:product).where(products: { order_id: id }).pluck(:id, :benefits_version).to_h.transform_keys(&:to_s)
+  end
+
   def add_product_to_draft!(productable)
     with_lock do
       reload
@@ -63,8 +69,8 @@ class Order < ApplicationRecord
     new_owner.with_lock do
       with_lock do
         raise ActiveRecord::RecordNotSaved, "Only draft Orders can change owner." unless editable?
-        if !clear_products && products.where(productable_type: "ParticipantTicket").exists?
-          raise ActiveRecord::RecordNotSaved, "An Order with participant tickets cannot change owner."
+        if !clear_products && products.where(productable_type: %w[ParticipantTicket Donation FriendMembership]).exists?
+          raise ActiveRecord::RecordNotSaved, "An Order with participant tickets or Friends products cannot change owner."
         end
         if new_owner.orders.drafts.where.not(id: id).exists?
           raise ActiveRecord::RecordNotSaved, "This user already has a draft Order. Review it before changing the owner."
@@ -124,6 +130,10 @@ class Order < ApplicationRecord
 
   def submit!
     with_lock do
+      if friends_products_blocked?
+        errors.add(:base, "Friends purchases are currently disabled")
+        raise ActiveRecord::RecordInvalid.new(self)
+      end
       if products.empty?
         errors.add(:products, "must include at least one product")
         raise ActiveRecord::RecordInvalid.new(self)
@@ -132,6 +142,11 @@ class Order < ApplicationRecord
       products.includes(:productable).each do |product|
         unless product.valid?
           errors.add(:base, "A product is invalid: #{product.errors.full_messages.to_sentence}")
+          raise ActiveRecord::RecordInvalid.new(self)
+        end
+
+        if product.productable.is_a?(FriendMembership) && (message = product.productable.purchase_error)
+          errors.add(:base, message)
           raise ActiveRecord::RecordInvalid.new(self)
         end
 
@@ -148,6 +163,28 @@ class Order < ApplicationRecord
     ensure
       @submitting = false
     end
+  end
+
+  def friends_products_blocked?
+    return false if FriendsProgram.enabled?
+
+    if association(:products).loaded?
+      products.any? { |product| product.productable_type.in?(%w[Donation FriendMembership]) }
+    else
+      products.where(productable_type: %w[Donation FriendMembership]).exists?
+    end
+  end
+
+  def friends_purchase_error
+    return "Friends purchases are currently disabled" if friends_products_blocked?
+
+    products.includes(:productable).each do |product|
+      next unless product.productable.is_a?(FriendMembership)
+
+      message = product.productable.purchase_error
+      return message if message
+    end
+    nil
   end
 
   def total_cents
@@ -173,7 +210,7 @@ class Order < ApplicationRecord
       ActiveRecord::Associations::Preloader.new(records: product_records, associations: :productable).call
     end
     product_records.sort_by do |product|
-      type_order = product.productable.is_a?(ParticipantTicket) ? 0 : 1
+      type_order = { "ParticipantTicket" => 0, "HostelBooking" => 1, "Donation" => 2, "FriendMembership" => 3 }.fetch(product.productable_type, 4)
       [type_order, product.created_at, product.id]
     end
   end
@@ -297,7 +334,7 @@ class Order < ApplicationRecord
       products.reload.each do |product|
         productable = product.productable
         product.destroy!
-        productable.destroy! if productable.is_a?(ParticipantTicket) || productable.is_a?(HostelBooking)
+        productable.destroy! if productable.is_a?(ParticipantTicket) || productable.is_a?(HostelBooking) || productable.is_a?(Donation) || productable.is_a?(FriendMembership)
       end
       products.reset
       return

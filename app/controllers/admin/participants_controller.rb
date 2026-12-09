@@ -75,6 +75,13 @@ class Admin::ParticipantsController < ApplicationController
     @participant = Participant.includes(:user, participant_tickets: { product: { order: [:payments, :products] } }).find(@participant.id)
     @tickets = @participant.participant_tickets.sort_by { |ticket| [ticket.created_at, ticket.id] }.reverse
     @valid_ticket = @tickets.find(&:valid_admission?)
+    @order_products = @tickets.filter_map(&:product)
+    if FriendsProgram.enabled?
+      @order_products.concat(@participant.donations.includes(product: :order).filter_map(&:product))
+      @order_products.concat(@participant.friend_memberships.includes(product: :order).filter_map(&:product))
+    end
+    @order_products.select!(&:order)
+    @order_products.sort_by! { |product| [product.created_at, product.id] }.reverse!
     @registration_notices = RegistrationNotices.new([@participant])
   end
 
@@ -100,6 +107,8 @@ class Admin::ParticipantsController < ApplicationController
     unless @participant.deletable?
       alert = if @participant.charged_back?
         "Participants with charged-back payments cannot be deleted."
+      elsif @participant.donations.exists? || @participant.friend_memberships.exists?
+        "Participants with Donations or Friends memberships cannot be deleted while those products exist."
       elsif @participant.refunded?
         "Participants with refunded payments cannot be deleted."
       elsif @participant.paid?

@@ -17,8 +17,17 @@
               <p class="text-sm text-neutral-600">Created <%= l(order.created_at.to_date, format: :long) %></p>
               <ul class="mt-3 min-w-0 text-sm text-neutral-700 list-disc list-inside">
                 <% products.each do |product| %>
-                  <% summary = product.productable.is_a?(ParticipantTicket) ? "Ticket: #{product.productable.participant.first_name} #{product.productable.participant.last_name}" : "#{product.productable.description} · #{hostel_booking_options(product.productable)}" %>
-                  <li class="max-w-full truncate" title="<%= summary %>"><%= summary %></li>
+                  <% summary = case product.productable
+                    when ParticipantTicket then "Ticket: #{product.productable.participant.first_name} #{product.productable.participant.last_name}"
+                    when HostelBooking then "#{product.productable.description} · #{hostel_booking_options(product.productable)}"
+                    else product.productable.description
+                  end %>
+                  <li class="max-w-full truncate" title="<%= summary %>">
+                    <% if product.productable.is_a?(FriendMembership) %>
+                      <% membership = product.productable %>
+                      <%= link_to "#{membership.tier.capitalize} Friends membership", friend_membership_path(membership), class: "text-brand-blue-700 hover:underline" %> for <%= link_to "#{membership.participant.first_name} #{membership.participant.last_name}", participant_path(membership.participant), class: "text-brand-blue-700 hover:underline" %>
+                    <% else %><%= summary %><% end %>
+                  </li>
                 <% end %>
               </ul>
               <%= render "orders/payment_summary", order: order %>
@@ -31,7 +40,9 @@
                 <p class="mt-1 text-sm text-amber-800">The total has changed since the last payment attempt. The updated total is shown.</p>
               <% end %>
               <%= link_to "View order", submitted_order_path(order), class: "inline-block mt-2 text-brand-blue-700 underline" %>
-              <% if payment_action.in?([:pay, :retry, :resume]) %>
+              <% if order.friends_products_blocked? %>
+                <p class="mt-3 text-sm text-amber-900">Friends payment is temporarily disabled.</p>
+              <% elsif payment_action.in?([:pay, :retry, :resume]) %>
                 <%= button_to order_payment_action_label(payment_action), pay_submitted_order_path(order), method: :post, params: { confirmed_total_cents: @display_totals.fetch(order.id) }, class: "btn-primary mt-3", data: { turbo: false } %>
                 <% if @show_simulation_controls && payment_action != :resume %>
                   <%= render "simulation_controls", url: pay_submitted_order_path(order), request_params: { confirmed_total_cents: @display_totals.fetch(order.id) } %>

@@ -7,7 +7,12 @@ class OrdersController < ApplicationController
 
   def show
     @requires_confirmation = ticket_products? && !current_user.confirmed?
+    old_benefits_versions = draft_benefits_versions
     OrderRepricingService.call(order: @order, date: Date.current) if @order.persisted? && !@requires_confirmation
+    if old_benefits_versions != draft_benefits_versions && flash[:friends_benefits_changed] != "alert"
+      flash.now[:notice] = "Friends benefits changed. Please review the updated package before checkout."
+      flash.now[:friends_benefits_changed] = "notice"
+    end
     @products = @order.products.includes(:productable)
     @show_simulation_controls = mollie_simulation_enabled? && !@order.closed? && !@requires_confirmation
   end
@@ -133,8 +138,12 @@ class OrdersController < ApplicationController
     old_total = params[:confirmed_total_cents].to_i
     @order.with_lock do
       OrderRepricingService.call(order: @order, date: Date.current)
+      if confirmed_benefits_versions != @order.membership_benefits_versions
+        flash[:friends_benefits_changed] = "alert"
+        return redirect_to order_path, alert: "Friends benefits changed. Please review the updated package before checkout."
+      end
       if old_total != @order.total_cents
-        return redirect_to order_path, alert: "Ticket prices changed. Please review the updated total and confirm checkout again."
+        return redirect_to order_path, alert: "Prices changed. Please review the updated total and confirm checkout again."
       end
       @order.submit! if @order.draft?
       create_payment_for_order! unless @order.payments.pending_or_open.exists?
@@ -151,6 +160,9 @@ class OrdersController < ApplicationController
   end
 
   def pay_submitted
+    if (message = @order.friends_purchase_error)
+      return redirect_to submitted_order_path(@order), alert: message
+    end
     @order.with_lock do
       action = @order.payment_action
       if action == :closed
@@ -176,6 +188,20 @@ class OrdersController < ApplicationController
   end
 
   private
+
+  def draft_benefits_versions
+    return {} unless @order.persisted? && @order.draft?
+
+    @order.membership_benefits_versions
+  end
+
+  def confirmed_benefits_versions
+    versions = params[:confirmed_benefits_versions]
+    return {} if versions.nil?
+    return unless versions.is_a?(ActionController::Parameters)
+
+    versions.to_unsafe_h
+  end
 
   def ticket_products?
     @order.products.where(productable_type: ParticipantTicket.polymorphic_name).exists?
@@ -291,8 +317,10 @@ class OrdersController < ApplicationController
     products = orders.flat_map { |order| order.products.to_a }
     ActiveRecord::Associations::Preloader.new(records: products, associations: :productable).call
 
-    tickets = products.filter_map { |product| product.productable if product.productable.is_a?(ParticipantTicket) }
-    ActiveRecord::Associations::Preloader.new(records: tickets, associations: :participant).call if tickets.any?
+    participant_items = products.filter_map do |product|
+      product.productable if product.productable.is_a?(ParticipantTicket) || product.productable.is_a?(Donation) || product.productable.is_a?(FriendMembership)
+    end
+    ActiveRecord::Associations::Preloader.new(records: participant_items, associations: :participant).call if participant_items.any?
   end
 
   def create_payment_for_order!
@@ -306,6 +334,7 @@ class OrdersController < ApplicationController
       case product.productable
       when ParticipantTicket then participant_pass_description(product.productable)
       when HostelBooking then product.productable.description
+      when Donation, FriendMembership then product.productable.description
       end
     end
     names.compact.join(", ")

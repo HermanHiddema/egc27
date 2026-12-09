@@ -1,0 +1,28 @@
+white:
+  - { id: welcome_drink, category: food_and_drinks, description: Welcome drink, quantity: 1 }
+  - { id: bossche_bol, category: food_and_drinks, description: Bossche Bol, quantity: 1 }
+  - { id: sticker_set, category: gifts, description: Official sticker set, quantity: 1 }
+  - { id: simul_seat, category: go_with_a_pro, description: Guaranteed seat at a simul game against a pro, quantity: 1 }
+bronze:
+  - { id: welcome_drink, category: food_and_drinks, description: Welcome drink, quantity: 2 }
+  - { id: bossche_bol, category: food_and_drinks, description: Bossche Bol, quantity: 2 }
+  - { id: sticker_set, category: gifts, description: Official sticker set, quantity: 1 }
+  - { id: coffee_mug, category: gifts, description: Official coffee mug, quantity: 1 }
+  - { id: simul_seat, category: go_with_a_pro, description: Guaranteed seat at a simul game against a pro, quantity: 2 }
+silver:
+  - { id: welcome_drink, category: food_and_drinks, description: Drink, quantity: 1 }
+  - { id: bossche_bol, category: food_and_drinks, description: Bossche Bol, quantity: 1 }
+  - { id: bbq, category: food_and_drinks, description: Delicious BBQ (meat or veggie), quantity: 1 }
+  - { id: sticker_set, category: gifts, description: Official sticker set, quantity: 1 }
+  - { id: coffee_mug, category: gifts, description: Official coffee mug, quantity: 1 }
+  - { id: t_shirt, category: gifts, description: Official T-shirt, quantity: 1 }
+  - { id: silver_simul, category: go_with_a_pro, description: Exclusive simul game for Silver sponsors against a strong pro, quantity: 1 }
+gold:
+  - { id: welcome_drink, category: food_and_drinks, description: Drink, quantity: 1 }
+  - { id: bossche_bol, category: food_and_drinks, description: Bossche Bol, quantity: 1 }
+  - { id: vip_dinner, category: food_and_drinks, description: VIP dinner, quantity: 1 }
+  - { id: sticker_set, category: gifts, description: Official sticker set, quantity: 1 }
+  - { id: coffee_mug, category: gifts, description: Official coffee mug, quantity: 1 }
+  - { id: t_shirt, category: gifts, description: Official T-shirt, quantity: 1 }
+  - { id: digital_timer, category: gifts, description: Official digital game timer, quantity: 1 }
+  - { id: private_pro_session, category: go_with_a_pro, description: Private session with a pro playing or analysing, quantity: 1, duration_minutes: 60 }

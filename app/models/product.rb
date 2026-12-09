@@ -28,10 +28,11 @@ class Product < ApplicationRecord
   before_destroy :prevent_removal_from_submitted_order
   before_validation :set_initial_price, on: :create
 
-  validates :productable_type, inclusion: { in: %w[ParticipantTicket HostelBooking] }
+  validates :productable_type, inclusion: { in: %w[ParticipantTicket HostelBooking Donation FriendMembership] }
   validate :order_must_be_editable, on: :create
   validates :productable_id, uniqueness: { scope: :productable_type }
   validates :price_cents, numericality: { only_integer: true, greater_than: 0 }
+  validates :price_cents, numericality: { less_than_or_equal_to: 100_000_000 }, if: -> { productable_type == "Donation" }
   validate :links_unchanged, on: :update
   validate :price_changes_only_when_repricing, on: :update
   validate :productable_belongs_to_order_owner
@@ -41,6 +42,9 @@ class Product < ApplicationRecord
   end
 
   def reprice!(new_price_cents)
+    raise ActiveRecord::RecordNotSaved, "Closed Orders cannot be repriced" if order.closed?
+    raise ActiveRecord::RecordNotSaved, "Donations cannot be repriced" if productable.is_a?(Donation)
+
     @repricing = true
     update!(price_cents: new_price_cents)
   ensure
@@ -62,6 +66,7 @@ class Product < ApplicationRecord
     self.price_cents = case productable
     when ParticipantTicket then productable.price_for
     when HostelBooking then productable.amount_cents
+    when FriendMembership then productable.price_for
     end
   end
 
@@ -85,6 +90,7 @@ class Product < ApplicationRecord
     owner_id = case productable
     when ParticipantTicket then productable.participant&.user_id
     when HostelBooking then productable.user_id
+    when Donation, FriendMembership then productable.participant&.user_id
     end
     errors.add(:order, "must belong to the item's owner") if order && owner_id && order.user_id != owner_id
   end

@@ -53,7 +53,11 @@ class User < ApplicationRecord
     end
 
     orders.drafts.includes(:products).each do |draft_order|
-      draft_order.products.each(&:destroy!)
+      draft_order.products.each do |product|
+        item = product.productable
+        product.destroy!
+        item.destroy! if item.is_a?(Donation) || item.is_a?(FriendMembership)
+      end
       draft_order.association(:products).reset
     end
   end

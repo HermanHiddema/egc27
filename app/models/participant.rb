@@ -65,6 +65,8 @@ class Participant < ApplicationRecord
   has_many :event_registrations, dependent: :destroy
   has_many :events, through: :event_registrations
   has_many :participant_tickets, inverse_of: :participant, dependent: :destroy, autosave: true
+  has_many :donations, dependent: :restrict_with_error
+  has_many :friend_memberships, dependent: :restrict_with_error
   has_many :products, through: :participant_tickets
   has_many :orders, through: :products
   has_many :payments, through: :orders
@@ -308,7 +310,7 @@ class Participant < ApplicationRecord
   # nothing to reconcile it against, so deletion is blocked until that payment
   # resolves.
   def deletable?
-    !charged_back? && !refunded? && !blocking_payments? && !submitted_ticket_order?
+    donations.none? && friend_memberships.none? && !charged_back? && !refunded? && !blocking_payments? && !submitted_ticket_order?
   end
 
   def submitted_ticket_order?

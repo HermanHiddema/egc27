@@ -1,0 +1,35 @@
+<% admin = controller_path.start_with?("admin/") %>
+<% values = @form_values || {} %>
+<div class="container-wide py-8 max-w-3xl">
+  <h1 class="text-3xl font-bold mb-4">Add donation</h1>
+  <% unless FriendsProgram.enabled? %><p class="rounded bg-amber-50 p-4 mb-4 text-amber-900">Admin preview only. Checkout is disabled until Friends is enabled.</p><% end %>
+  <%= form_with url: (admin ? create_donation_admin_order_path(@order) : create_donation_order_path), scope: :donation, class: "bg-white rounded border p-6 space-y-5", data: { controller: "donation-amount" }, html: { novalidate: true } do |form| %>
+    <div>
+      <%= form.label :participant_id, "Participant *", class: "block font-semibold" %>
+      <%= form.select :participant_id, @order.user.participants.order(:last_name, :first_name).map { |p| ["#{p.first_name} #{p.last_name}", p.uuid] }, { prompt: "Choose participant", selected: values[:participant_id] }, required: true, class: "w-full border rounded p-2" %>
+    </div>
+    <fieldset>
+      <legend class="font-semibold mb-2">Amount *</legend>
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <% [20, 50, 100].each do |amount| %>
+          <label><%= form.radio_button :amount_option, amount, checked: values[:amount_option] == amount.to_s, required: true, data: { donation_amount_target: "option", action: "change->donation-amount#update" } %> €<%= amount %></label>
+        <% end %>
+        <div class="flex items-center gap-2">
+          <%= form.radio_button :amount_option, "other", checked: values[:amount_option] == "other", data: { donation_amount_target: "option", action: "change->donation-amount#update" } %>
+          <%= form.label :amount_option_other, "Other:" %>
+          <%= form.label :custom_amount, "Other amount in euros", class: "sr-only" %>
+          <%= form.number_field :custom_amount, value: values[:custom_amount], min: 0.01, max: 1000000, step: 0.01, inputmode: "decimal", class: "w-32 border rounded p-2 disabled:bg-neutral-100 disabled:text-neutral-500", data: { donation_amount_target: "amount" } %>
+        </div>
+      </div>
+    </fieldset>
+    <div class="flex items-start gap-3">
+      <%= render "friends_products/visibility_checkbox", form: form, attribute: :show_in_sponsor_list, checked: values[:show_in_sponsor_list] == "1" %>
+      <div><%= form.label :show_in_sponsor_list, "Include my name in the Friends/sponsor list", class: "font-semibold cursor-pointer" %><p class="text-sm text-neutral-700">Acknowledge my support in the published Friends list and other named sponsor acknowledgments.</p></div>
+    </div>
+    <p class="text-sm text-neutral-600">Changes to printed material after production deadlines may not be reflected.</p>
+    <div class="flex flex-wrap items-center gap-3">
+      <%= form.submit "Add donation", class: "btn-primary" %>
+      <%= link_to "Cancel", (admin ? edit_admin_order_path(@order) : order_path), class: "btn-secondary" %>
+    </div>
+  <% end %>
+</div>

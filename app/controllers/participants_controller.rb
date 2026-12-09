@@ -25,7 +25,10 @@ class ParticipantsController < ApplicationController
   end
 
   def mine
-    participants = current_user.participants.includes(participant_tickets: { product: { order: [:payments, :products] } })
+    participants = current_user.participants.includes(
+      { participant_tickets: { product: { order: [:payments, :products] } } },
+      { friend_memberships: { product: { order: :payments } } }
+    )
       .order(last_name: :asc, first_name: :asc, id: :asc).load
 
     if participants.one?

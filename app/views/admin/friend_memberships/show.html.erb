@@ -1,0 +1,27 @@
+<div class="container-wide py-8 max-w-3xl">
+  <%= link_to (@product.order.draft? ? "Back to shopping basket" : "Back to participant"), (@product.order.draft? ? edit_admin_order_path(@product.order) : admin_participant_path(@membership.participant)), class: "text-brand-blue-700 underline" %>
+  <h1 class="text-3xl font-bold mt-3 mb-5"><%= @membership.tier.capitalize %> Friends membership</h1>
+  <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm space-y-3">
+    <p><strong>Participant:</strong> <%= link_to "#{@membership.participant.first_name} #{@membership.participant.last_name}", admin_participant_path(@membership.participant), class: "text-brand-blue-700 underline" %></p>
+    <p><strong>Status:</strong> <%= @membership.purchase_status %></p>
+    <p><strong>Price:</strong> <%= Settlement.format_cents(@product.price_cents) %></p>
+    <p><strong>Order:</strong> <%= link_to "Order ##{@product.order.id}", admin_order_path(@product.order), class: "text-brand-blue-700 underline" %></p>
+    <p><strong>Benefits version:</strong> <%= @membership.benefits_version %></p>
+    <p><strong>Show Friends badge:</strong> <%= @membership.show_badge? ? "Yes" : "No" %></p>
+    <p><strong>Include in Friends/sponsor list:</strong> <%= @membership.show_in_sponsor_list? ? "Yes" : "No" %></p>
+  </section>
+  <%= render "friend_memberships/benefits", membership: @membership %>
+  <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mt-6">
+    <h2 class="text-xl font-semibold mb-3">Correct recognition preferences</h2>
+    <% if @active_membership && @active_membership.id != @membership.id %>
+      <p class="mb-4 text-sm text-neutral-700">This is not the active membership. Changing these preferences will not affect the visibility of the active <%= @active_membership.tier.capitalize %> membership. These preferences apply if this membership becomes active.</p>
+    <% elsif @active_membership.nil? %>
+      <p class="mb-4 text-sm text-neutral-700">This membership is not active. These preferences apply if it becomes active.</p>
+    <% end %>
+    <%= form_with url: friend_membership_recognition_admin_participant_path(@membership.participant, membership_id: @membership.id), method: :patch, class: "space-y-3" do |form| %>
+      <div><%= hidden_field_tag "friend_membership[show_badge]", "0" %><label><%= check_box_tag "friend_membership[show_badge]", "1", @membership.show_badge? %> Show Friends badge</label></div>
+      <div><%= hidden_field_tag "friend_membership[show_in_sponsor_list]", "0" %><label><%= check_box_tag "friend_membership[show_in_sponsor_list]", "1", @membership.show_in_sponsor_list? %> Include in Friends/sponsor list</label></div>
+      <%= form.submit "Save recognition", class: "btn-secondary text-sm" %>
+    <% end %>
+  </section>
+</div>
