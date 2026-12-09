@@ -1,5 +1,6 @@
 <% admin = local_assigns.fetch(:admin, false) %>
 <% basket_title = admin && @order.persisted? ? "Shopping Basket for Order #{@order.id}" : "Shopping basket" %>
+<% membership_versions = @products.filter_map { |product| product.productable if product.productable.is_a?(FriendMembership) }.to_h { |membership| [membership.id.to_s, membership.benefits_version] } %>
 <% content_for :title, "#{basket_title} – EGC 2027" %>
 <div class="container-wide py-8 lg:py-12" <%= 'data-admin-basket' if admin %>>
   <div class="flex flex-wrap justify-between items-end gap-4 mb-8">
@@ -27,9 +28,9 @@
         <span>Total: € <%= format("%.2f", @order.total_cents / 100.0) %></span>
       </div>
       <% if admin %>
-        <%= render "admin/orders/checkout" %>
+        <%= render "admin/orders/checkout", membership_versions: membership_versions %>
       <% else %>
-        <%= render "orders/basket_checkout" %>
+        <%= render "orders/basket_checkout", membership_versions: membership_versions %>
       <% end %>
     </aside>
   </div>

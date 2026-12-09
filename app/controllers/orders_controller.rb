@@ -133,10 +133,9 @@ class OrdersController < ApplicationController
     end
 
     old_total = params[:confirmed_total_cents].to_i
-    old_benefits_versions = draft_benefits_versions
     @order.with_lock do
       OrderRepricingService.call(order: @order, date: Date.current)
-      if old_benefits_versions != draft_benefits_versions
+      if confirmed_benefits_versions != @order.membership_benefits_versions
         return redirect_to order_path, alert: "Friends benefits changed. Please review the updated package before checkout."
       end
       if old_total != @order.total_cents
@@ -189,7 +188,15 @@ class OrdersController < ApplicationController
   def draft_benefits_versions
     return {} unless @order.persisted? && @order.draft?
 
-    FriendMembership.joins(:product).where(products: { order_id: @order.id }).pluck(:id, :benefits_version).to_h
+    @order.membership_benefits_versions
+  end
+
+  def confirmed_benefits_versions
+    versions = params[:confirmed_benefits_versions]
+    return {} if versions.nil?
+    return unless versions.is_a?(ActionController::Parameters)
+
+    versions.to_unsafe_h
   end
 
   def ticket_products?

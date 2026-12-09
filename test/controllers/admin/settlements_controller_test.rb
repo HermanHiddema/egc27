@@ -122,6 +122,41 @@ class Admin::SettlementsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: payment.description
   end
 
+  test "Friends product participants are preloaded for payments refunds and chargebacks" do
+    sign_in users(:admin)
+    settlement = settlements(:paid_out)
+    participant = participants(:one)
+    other_participant = participants(:three)
+    order = participant.user.draft_order!
+    order.products.create!(productable: Donation.create!(participant: participant), price_cents: 2_000)
+    order.products.create!(productable: FriendMembership.create!(participant: other_participant, tier: "white"))
+
+    original_friends_enabled = ENV["FRIENDS_ENABLED"]
+    begin
+      ENV["FRIENDS_ENABLED"] = "true"
+      order.submit!
+      payment = Payment.create!(order: order, settlement: settlement, status: "failed", amount_cents: order.total_cents, description: "Friends products")
+      settlement.refunds.create!(mollie_refund_id: "re_friends", payment: payment)
+      settlement.chargebacks.create!(mollie_chargeback_id: "chb_friends", payment: payment)
+    ensure
+      ENV["FRIENDS_ENABLED"] = original_friends_enabled
+    end
+
+    participant_queries = []
+    subscriber = ->(_name, _start, _finish, _id, payload) do
+      sql = payload[:sql]
+      participant_queries << sql if sql.match?(/FROM "participants" WHERE "participants"\."id" =/)
+    end
+    ActiveSupport::Notifications.subscribed(subscriber, "sql.active_record") do
+      get admin_settlement_path(settlement)
+    end
+
+    assert_response :success
+    assert_select "td", text: /Donation for #{Regexp.escape(participant.first_name)}/, count: 3
+    assert_select "td", text: /White Friends membership for #{Regexp.escape(other_participant.first_name)}/, count: 3
+    assert_empty participant_queries, "Friends participants should be loaded in a batch"
+  end
+
   test "admin sees deductions for a complete settlement with no linked payments" do
     sign_in users(:admin)
     settlements(:paid_out).update!(payments_complete: true)

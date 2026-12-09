@@ -179,9 +179,10 @@ class Admin::OrdersController < ApplicationController
   def submit
     @order.with_lock do
       raise ActiveRecord::RecordNotSaved, "Only draft Orders can be submitted." unless @order.editable?
-      old_benefits_versions = FriendMembership.joins(:product).where(products: { order_id: @order.id }).pluck(:id, :benefits_version).to_h
       OrderRepricingService.call(order: @order)
-      if old_benefits_versions != FriendMembership.joins(:product).where(products: { order_id: @order.id }).pluck(:id, :benefits_version).to_h
+      versions = params[:confirmed_benefits_versions]
+      confirmed_versions = versions.nil? ? {} : (versions.to_unsafe_h if versions.is_a?(ActionController::Parameters))
+      if confirmed_versions != @order.membership_benefits_versions
         return redirect_to edit_admin_order_path(@order), alert: "Friends benefits changed. Review the updated package before submitting."
       end
       if params[:confirmed_total_cents].to_s != @order.total_cents.to_s

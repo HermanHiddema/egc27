@@ -15,6 +15,11 @@ class Admin::SettlementsController < ApplicationController
     @configured = MollieSettlementSync.configured?
     @refunds = @settlement.refunds.includes(payment: [:participants, :hostel_bookings, { products: :productable }]).order(:mollie_created_at, :id)
     @chargebacks = @settlement.chargebacks.includes(payment: [:participants, :hostel_bookings, { products: :productable }]).order(:mollie_created_at, :id)
+    payments = @payments.to_a + @refunds.filter_map(&:payment) + @chargebacks.filter_map(&:payment)
+    friends_items = payments.flat_map { |payment| payment.products.to_a }.filter_map do |product|
+      product.productable if product.productable.is_a?(Donation) || product.productable.is_a?(FriendMembership)
+    end
+    ActiveRecord::Associations::Preloader.new(records: friends_items, associations: :participant).call if friends_items.any?
   end
 
   def sync

@@ -52,6 +52,12 @@ class Order < ApplicationRecord
     draft? && payments.none?
   end
 
+  def membership_benefits_versions
+    return {} unless persisted?
+
+    FriendMembership.joins(:product).where(products: { order_id: id }).pluck(:id, :benefits_version).to_h.transform_keys(&:to_s)
+  end
+
   def add_product_to_draft!(productable)
     with_lock do
       reload

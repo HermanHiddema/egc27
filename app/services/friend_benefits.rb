@@ -4,6 +4,7 @@ class FriendBenefits
   end
 
   def valid_memberships
+    return @valid_memberships if @valid_memberships
     memberships = if @participant.association(:friend_memberships).loaded?
       @participant.friend_memberships.to_a
     else

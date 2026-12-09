@@ -8,6 +8,9 @@
 <% elsif @products.any? %>
   <%= form_with url: submit_order_path, method: :post, data: { turbo: false }, class: "mt-5" do |form| %>
     <%= form.hidden_field :confirmed_total_cents, value: @order.total_cents %>
+    <% membership_versions.each do |id, version| %>
+      <%= hidden_field_tag "confirmed_benefits_versions[#{id}]", version %>
+    <% end %>
     <%= form.button "Book with commitment to pay", type: "submit", class: "w-full btn-primary px-3 py-3 text-center whitespace-normal break-words", disabled: @requires_confirmation %>
   <% end %>
   <p class="mt-3 text-xs text-neutral-500">Payment is for the full order. Available payment methods are shown by Mollie.</p>
@@ -20,5 +23,5 @@
 <% end %>
 <% if @show_simulation_controls && @products.any? %>
   <%= render "orders/simulation_controls", url: submit_order_path,
-        request_params: { confirmed_total_cents: @order.total_cents } %>
+        request_params: { confirmed_total_cents: @order.total_cents, confirmed_benefits_versions: membership_versions } %>
 <% end %>

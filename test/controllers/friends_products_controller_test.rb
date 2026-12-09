@@ -106,6 +106,72 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     assert_not replacement.show_badge?
   end
 
+  test "user checkout requires confirmation of the displayed membership versions" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    order = users(:one).draft_order!
+    membership = FriendMembership.create!(participant: participants(:one), tier: "white")
+    order.products.create!(productable: membership)
+    original_simulation = Rails.application.config.x.payments.simulate_mollie
+    Rails.application.config.x.payments.simulate_mollie = true
+
+    get order_path
+    assert_response :success
+    assert_select "form[action='#{submit_order_path}'] input[name='confirmed_benefits_versions[#{membership.id}]'][value='v1']", minimum: 2
+
+    [{}, { membership.id.to_s => "v0" }, { "999999" => "v1" }].each do |versions|
+      post submit_order_path, params: { confirmed_total_cents: order.total_cents, confirmed_benefits_versions: versions, simulate_status: "paid" }
+      assert_redirected_to order_path
+      assert_match "Friends benefits changed", flash[:alert]
+      assert order.reload.draft?
+      assert_empty order.payments
+    end
+
+    membership.update_column(:benefits_version, "v0")
+    post submit_order_path, params: { confirmed_total_cents: order.total_cents, confirmed_benefits_versions: { membership.id.to_s => "v0" }, simulate_status: "paid" }
+    assert_redirected_to order_path
+    assert_match "Friends benefits changed", flash[:alert]
+    assert_equal "v1", membership.reload.benefits_version
+    assert order.reload.draft?
+
+    post submit_order_path, params: { confirmed_total_cents: order.total_cents, confirmed_benefits_versions: { membership.id.to_s => "v1" }, simulate_status: "paid" }
+    assert order.reload.submitted?
+    assert order.payments.sole.paid?
+  ensure
+    Rails.application.config.x.payments.simulate_mollie = original_simulation
+  end
+
+  test "admin checkout requires confirmation of the displayed membership versions" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:admin)
+    order = users(:one).draft_order!
+    membership = FriendMembership.create!(participant: participants(:one), tier: "white")
+    order.products.create!(productable: membership)
+
+    get edit_admin_order_path(order)
+    assert_response :success
+    assert_select "form[action='#{submit_admin_order_path(order)}'] input[name='confirmed_benefits_versions[#{membership.id}]'][value='v1']"
+
+    [{}, { membership.id.to_s => "v0" }, { "999999" => "v1" }].each do |versions|
+      patch submit_admin_order_path(order), params: { confirmed_total_cents: order.total_cents, confirmed_benefits_versions: versions }
+      assert_redirected_to edit_admin_order_path(order)
+      assert_match "Friends benefits changed", flash[:alert]
+      assert order.reload.draft?
+      assert_empty order.payments
+    end
+
+    membership.update_column(:benefits_version, "v0")
+    patch submit_admin_order_path(order), params: { confirmed_total_cents: order.total_cents, confirmed_benefits_versions: { membership.id.to_s => "v0" } }
+    assert_redirected_to edit_admin_order_path(order)
+    assert_match "Friends benefits changed", flash[:alert]
+    assert_equal "v1", membership.reload.benefits_version
+    assert order.reload.draft?
+
+    patch submit_admin_order_path(order), params: { confirmed_total_cents: order.total_cents, confirmed_benefits_versions: { membership.id.to_s => "v1" } }
+    assert_redirected_to admin_order_path(order)
+    assert order.reload.submitted?
+  end
+
   test "disabled admins can preview only their own draft and cannot submit it" do
     ENV.delete("FRIENDS_ENABLED")
     admin = users(:admin)
