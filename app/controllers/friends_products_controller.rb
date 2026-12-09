@@ -68,7 +68,9 @@ class FriendsProductsController < ApplicationController
 
   def decimal_amount_cents(value)
     decimal = BigDecimal(value.to_s)
-    raise ArgumentError, "Enter a valid euro amount." unless (decimal * 100).frac.zero?
+    unless decimal.finite? && decimal.between?(BigDecimal("0.01"), BigDecimal("1000000")) && (decimal * 100).frac.zero?
+      raise ArgumentError, "Enter a valid euro amount."
+    end
 
     (decimal * 100).to_i
   rescue ArgumentError
