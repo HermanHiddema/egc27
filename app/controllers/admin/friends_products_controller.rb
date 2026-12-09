@@ -5,7 +5,7 @@ class Admin::FriendsProductsController < FriendsProductsController
 
   def set_order
     @order = Order.find(params[:id])
-    head :not_found unless @order.editable?
+    return head :not_found unless @order.editable?
     if !FriendsProgram.enabled? && @order.user_id != current_user.id
       head :not_found
     end
