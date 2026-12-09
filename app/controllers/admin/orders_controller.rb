@@ -81,8 +81,9 @@ class Admin::OrdersController < ApplicationController
     old_benefits_versions = FriendMembership.joins(:product).where(products: { order_id: @order.id }).pluck(:id, :benefits_version).to_h
     OrderRepricingService.call(order: @order)
     new_benefits_versions = FriendMembership.joins(:product).where(products: { order_id: @order.id }).pluck(:id, :benefits_version).to_h
-    if old_benefits_versions != new_benefits_versions
+    if old_benefits_versions != new_benefits_versions && flash[:friends_benefits_changed] != "alert"
       flash.now[:notice] = "Friends benefits changed. Review the updated package before submitting."
+      flash.now[:friends_benefits_changed] = "notice"
     elsif old_total != @order.total_cents
       flash.now[:notice] = "Prices changed. Review the updated total before submitting."
     end
@@ -183,6 +184,7 @@ class Admin::OrdersController < ApplicationController
       versions = params[:confirmed_benefits_versions]
       confirmed_versions = versions.nil? ? {} : (versions.to_unsafe_h if versions.is_a?(ActionController::Parameters))
       if confirmed_versions != @order.membership_benefits_versions
+        flash[:friends_benefits_changed] = "alert"
         return redirect_to edit_admin_order_path(@order), alert: "Friends benefits changed. Review the updated package before submitting."
       end
       if params[:confirmed_total_cents].to_s != @order.total_cents.to_s

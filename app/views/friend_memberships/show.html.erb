@@ -1,5 +1,5 @@
 <div class="container-wide py-8 max-w-3xl">
-  <%= link_to "Back to participant", participant_path(@membership.participant), class: "text-brand-blue-700 underline" %>
+  <%= link_to (@product.order.draft? ? "Back to shopping basket" : "Back to participant"), (@product.order.draft? ? order_path : participant_path(@membership.participant)), class: "text-brand-blue-700 underline" %>
   <h1 class="text-3xl font-bold mt-3 mb-5"><%= @membership.tier.capitalize %> Friends membership</h1>
   <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm space-y-3">
     <p><strong>Participant:</strong> <%= @membership.participant.first_name %> <%= @membership.participant.last_name %></p>
@@ -11,4 +11,5 @@
     <p><strong>Include my name in the Friends/sponsor list:</strong> <%= @membership.show_in_sponsor_list? ? "Yes" : "No" %></p>
     <p class="text-sm text-neutral-600">To change recognition preferences after purchase, please contact the organizers. Draft items can be removed from the shopping basket and replaced.</p>
   </section>
+  <%= render "friend_memberships/benefits", membership: @membership %>
 </div>

@@ -1,0 +1,8 @@
+<section id="benefits" class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mt-6">
+  <h2 class="text-xl font-semibold mb-3">Benefits</h2>
+  <ul class="list-disc pl-5 space-y-1">
+    <% FriendBenefits.new(membership.participant).display_benefits(membership).each do |benefit| %>
+      <li><%= benefit.fetch("quantity") %> × <%= benefit.fetch("description") %><% if benefit["duration_minutes"] %> (<%= benefit["duration_minutes"] %> minutes)<% end %></li>
+    <% end %>
+  </ul>
+</section>

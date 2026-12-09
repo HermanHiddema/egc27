@@ -190,6 +190,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - On Admin participant details, link active and other Friends tiers at the top to Admin membership details, simplify benefits for one tier, and edit recognition on the membership page with context for inactive tiers.
 - When Friends is enabled, label the Admin Participant detail order section “Orders” and list Orders for the participant’s tickets, donations, and Friends memberships, linking each product label to its details.
 - Before User or Admin checkout, compare the displayed Friends membership benefits versions with the current versions and ask for review if they differ.
+- Link benefits-change messages and basket membership labels to membership details showing the applicable benefits; draft details return to the originating basket.
 - In shopping baskets, order sections as participant tickets, hostel bookings, Donations, then Friends memberships; place Donations and Friends memberships side by side when space allows.
 - When Friends is enabled, the empty basket message should read “Add a participant ticket, hostel booking, or other product to get started”.
 - In User submitted Orders and Admin Order details, link Friends membership labels to membership details and participant names to participant details. Separate Friends and Donations on participant details with a line above Donations.

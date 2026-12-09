@@ -1,5 +1,5 @@
 <div class="container-wide py-8 max-w-3xl">
-  <%= link_to "Back to participant", admin_participant_path(@membership.participant), class: "text-brand-blue-700 underline" %>
+  <%= link_to (@product.order.draft? ? "Back to shopping basket" : "Back to participant"), (@product.order.draft? ? edit_admin_order_path(@product.order) : admin_participant_path(@membership.participant)), class: "text-brand-blue-700 underline" %>
   <h1 class="text-3xl font-bold mt-3 mb-5"><%= @membership.tier.capitalize %> Friends membership</h1>
   <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm space-y-3">
     <p><strong>Participant:</strong> <%= link_to "#{@membership.participant.first_name} #{@membership.participant.last_name}", admin_participant_path(@membership.participant), class: "text-brand-blue-700 underline" %></p>
@@ -10,6 +10,7 @@
     <p><strong>Show Friends badge:</strong> <%= @membership.show_badge? ? "Yes" : "No" %></p>
     <p><strong>Include in Friends/sponsor list:</strong> <%= @membership.show_in_sponsor_list? ? "Yes" : "No" %></p>
   </section>
+  <%= render "friend_memberships/benefits", membership: @membership %>
   <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mt-6">
     <h2 class="text-xl font-semibold mb-3">Correct recognition preferences</h2>
     <% if @active_membership && @active_membership.id != @membership.id %>

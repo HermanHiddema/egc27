@@ -17,7 +17,7 @@
             <% items.each do |product| %>
               <% item = product.productable %>
               <li class="py-4 flex flex-wrap items-center justify-between gap-4">
-                <div class="min-w-0 break-words"><p class="font-semibold"><%= item.participant.first_name %> <%= item.participant.last_name %> · <%= kind == "membership" ? "#{item.tier.capitalize} Friends membership" : "Donation" %></p>
+                <div class="min-w-0 break-words"><p class="font-semibold"><%= item.participant.first_name %> <%= item.participant.last_name %> · <% if kind == "membership" %><%= link_to "#{item.tier.capitalize} Friends membership", (admin ? admin_friend_membership_path(item) : friend_membership_path(item)), class: "text-brand-blue-700 underline" %><% else %>Donation<% end %></p>
                   <p class="text-sm text-neutral-600">Sponsor list: <%= item.show_in_sponsor_list? ? "Yes" : "No" %><% if kind == "membership" %> · Friends badge: <%= item.show_badge? ? "Yes" : "No" %> · Benefits <%= item.benefits_version %><% if (active = FriendBenefits.new(item.participant).active_membership) %> · Current paid tier: <%= active.tier.capitalize %><% end %><% end %></p></div>
                 <div class="ml-auto flex items-center gap-4">
                   <%= button_to (admin ? remove_product_admin_order_path(order, product_id: product.id) : remove_product_order_path(product_id: product.id)), method: :delete, class: "rounded p-2 text-red-700 hover:bg-red-50", aria: { label: "Remove #{kind} for #{item.participant.first_name} #{item.participant.last_name}" }, title: "Remove #{kind}", form: { data: { turbo_confirm: "Remove this #{kind} from the basket?" } } do %>

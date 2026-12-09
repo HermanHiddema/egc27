@@ -9,7 +9,10 @@ class OrdersController < ApplicationController
     @requires_confirmation = ticket_products? && !current_user.confirmed?
     old_benefits_versions = draft_benefits_versions
     OrderRepricingService.call(order: @order, date: Date.current) if @order.persisted? && !@requires_confirmation
-    flash.now[:notice] = "Friends benefits changed. Please review the updated package before checkout." if old_benefits_versions != draft_benefits_versions
+    if old_benefits_versions != draft_benefits_versions && flash[:friends_benefits_changed] != "alert"
+      flash.now[:notice] = "Friends benefits changed. Please review the updated package before checkout."
+      flash.now[:friends_benefits_changed] = "notice"
+    end
     @products = @order.products.includes(:productable)
     @show_simulation_controls = mollie_simulation_enabled? && !@order.closed? && !@requires_confirmation
   end
@@ -136,6 +139,7 @@ class OrdersController < ApplicationController
     @order.with_lock do
       OrderRepricingService.call(order: @order, date: Date.current)
       if confirmed_benefits_versions != @order.membership_benefits_versions
+        flash[:friends_benefits_changed] = "alert"
         return redirect_to order_path, alert: "Friends benefits changed. Please review the updated package before checkout."
       end
       if old_total != @order.total_cents

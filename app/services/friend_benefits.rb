@@ -40,8 +40,6 @@ class FriendBenefits
     end.values
   end
 
-  private
-
   # Version 1 promised these together; retain the historical definition while
   # presenting the paired items as one entitlement.
   def display_benefits(membership)

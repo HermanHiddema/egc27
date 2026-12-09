@@ -172,6 +172,61 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     assert order.reload.submitted?
   end
 
+  test "user can review each draft membership from a benefits change alert" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    order = users(:one).draft_order!
+    white = FriendMembership.create!(participant: participants(:one), tier: "white")
+    gold = FriendMembership.create!(participant: participants(:three), tier: "gold")
+    [white, gold].each { |membership| order.products.create!(productable: membership) }
+
+    post submit_order_path, params: { confirmed_total_cents: order.total_cents }
+    follow_redirect!
+    assert_select "[role='alert'] a[href='#{friend_membership_path(white, anchor: 'benefits')}']", text: /White benefits/
+    assert_select "[role='alert'] a[href='#{friend_membership_path(gold, anchor: 'benefits')}']", text: /Gold benefits/
+    assert_select "a[href='#{friend_membership_path(white)}']", text: "White Friends membership"
+
+    get friend_membership_path(white)
+    assert_response :success
+    assert_select "a[href='#{order_path}']", text: "Back to shopping basket"
+    assert_select "#benefits li", text: "1 × Welcome drink and Bossche Bol"
+    assert_select "#benefits li", text: "1 × Official sticker set"
+
+    get friend_membership_path(gold)
+    assert_select "#benefits li", text: "1 × Private session with a pro playing or analysing (60 minutes)"
+
+    white.update_column(:benefits_version, "v0")
+    get order_path
+    assert_select "[role='status'] a[href='#{friend_membership_path(white, anchor: 'benefits')}']", text: /White benefits/
+
+    sign_out users(:one)
+    sign_in users(:two)
+    get friend_membership_path(white)
+    assert_response :not_found
+  end
+
+  test "admin can review draft membership benefits from alert and refresh notice" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:admin)
+    order = users(:one).draft_order!
+    membership = FriendMembership.create!(participant: participants(:one), tier: "bronze")
+    order.products.create!(productable: membership)
+
+    patch submit_admin_order_path(order), params: { confirmed_total_cents: order.total_cents }
+    follow_redirect!
+    assert_select "[role='alert'] a[href='#{admin_friend_membership_path(membership, anchor: 'benefits')}']", text: /Bronze benefits/
+    assert_select "a[href='#{admin_friend_membership_path(membership)}']", text: "Bronze Friends membership"
+
+    get admin_friend_membership_path(membership)
+    assert_response :success
+    assert_select "a[href='#{edit_admin_order_path(order)}']", text: "Back to shopping basket"
+    assert_select "#benefits li", text: "2 × Welcome drink and Bossche Bol"
+
+    membership.update_column(:benefits_version, "v0")
+    get edit_admin_order_path(order)
+    assert_select "[role='status'] a[href='#{admin_friend_membership_path(membership, anchor: 'benefits')}']", text: /Bronze benefits/
+  end
+
   test "disabled admins can preview only their own draft and cannot submit it" do
     ENV.delete("FRIENDS_ENABLED")
     admin = users(:admin)
