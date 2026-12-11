@@ -35,7 +35,9 @@ class FriendsProductsController < ApplicationController
   end
 
   def new_membership
-    @form_values = { tier: params[:tier] } if FriendsProgram::TIERS.key?(params[:tier])
+    @form_values = {}
+    @form_values[:tier] = params[:tier] if FriendsProgram::TIERS.key?(params[:tier])
+    @form_values[:participant_id] = @participants.find { |participant| participant.uuid == params[:participant_id] }&.uuid
     render :new_membership
   end
 

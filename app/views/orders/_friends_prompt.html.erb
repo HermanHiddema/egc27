@@ -1,0 +1,18 @@
+<div data-controller="friends-prompt" data-action="turbo:before-cache@document->friends-prompt#beforeCache">
+  <dialog data-friends-prompt-target="dialog" data-action="cancel->friends-prompt#cancel click->friends-prompt#backdrop" aria-labelledby="friends-prompt-title" aria-describedby="friends-prompt-description" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-lg border-0 p-0 shadow-xl backdrop:bg-black/50">
+    <%= form_with url: friends_prompt_order_path, class: "p-6 space-y-4" do %>
+      <div class="flex items-start justify-between gap-3">
+        <h2 id="friends-prompt-title" class="text-xl font-bold">How about joining the Friends of DraGo?</h2>
+        <button type="submit" name="choice" value="dismiss" aria-label="Close Friends invitation" class="text-2xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <p id="friends-prompt-description">Support EGC 2027 and enjoy special Friends benefits!</p>
+      <%= hidden_field_tag :participant_id, @friends_prompt_participant&.uuid %>
+      <label class="flex items-center gap-2"><%= check_box_tag :opt_out, "1", false %> Don't show this again</label>
+      <div class="flex flex-wrap gap-3">
+        <button type="submit" name="choice" value="show" class="btn-primary" autofocus>Show me</button>
+        <button type="submit" name="choice" value="dismiss" class="btn-secondary">No, thanks</button>
+      </div>
+      <p class="text-sm text-neutral-600">Prefer to make a donation without joining? <%= link_to "Learn more about Donations", friends_path, target: "_blank", rel: "noopener noreferrer", class: "underline" %>.</p>
+    <% end %>
+  </dialog>
+</div>

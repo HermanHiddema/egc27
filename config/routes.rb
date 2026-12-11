@@ -182,6 +182,7 @@ Rails.application.routes.draw do
   end
   resource :order, only: [:show], controller: "orders" do
     get :new_participant
+    post :friends_prompt
     get :new_donation, to: "friends_products#new_donation"
     post :create_donation, to: "friends_products#create_donation"
     get :new_membership, to: "friends_products#new_membership"
