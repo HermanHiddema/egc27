@@ -14,7 +14,18 @@ class OrdersController < ApplicationController
       flash.now[:friends_benefits_changed] = "notice"
     end
     @products = @order.products.includes(:productable)
+    prepare_friends_prompt unless @requires_confirmation || request.headers["Purpose"] == "prefetch" || request.headers["X-Sec-Purpose"].to_s.include?("prefetch") || request.headers["Sec-Purpose"].to_s.include?("prefetch")
     @show_simulation_controls = mollie_simulation_enabled? && !@order.closed? && !@requires_confirmation
+  end
+
+  def friends_prompt
+    current_user.update!(friends_prompt_opted_out: true) if params[:opt_out] == "1"
+    if params[:choice] == "show"
+      participant = current_user.participants.find_by(uuid: params[:participant_id])
+      redirect_to new_membership_order_path(participant_id: participant&.uuid), status: :see_other
+    else
+      redirect_to order_path, status: :see_other
+    end
   end
 
   def index
@@ -74,7 +85,8 @@ class OrdersController < ApplicationController
     end
     Order.transaction do
       @order = current_user.draft_order!
-      @order.add_participant_ticket!(participant)
+      ticket = @order.add_participant_ticket!(participant)
+      ticket.update!(friends_prompt_pending: true) if FriendsProgram.enabled? && !current_user.admin? && !current_user.friends_prompt_opted_out?
     end
     redirect_to order_path, notice: "Ticket added to your shopping basket."
   rescue ActiveRecord::RecordNotSaved, ActiveRecord::RecordInvalid => e
@@ -188,6 +200,24 @@ class OrdersController < ApplicationController
   end
 
   private
+
+  def prepare_friends_prompt
+    return unless @order.persisted?
+
+    current_user.with_lock do
+      tickets = ParticipantTicket.joins(:product).where(products: { order_id: @order.id }, friends_prompt_pending: true).includes(:participant).to_a
+      return if tickets.empty?
+
+      ParticipantTicket.where(id: tickets.map(&:id)).update_all(friends_prompt_pending: false)
+      return unless FriendsProgram.enabled? && !current_user.admin? && !current_user.friends_prompt_opted_out?
+
+      eligible = tickets.map(&:participant).uniq.select do |participant|
+        FriendsProgram::TIERS.keys.any? { |tier| FriendMembership.new(participant: participant, tier: tier).purchase_error.nil? }
+      end
+      @friends_prompt = true if eligible.any?
+      @friends_prompt_participant = eligible.first if eligible.one?
+    end
+  end
 
   def draft_benefits_versions
     return {} unless @order.persisted? && @order.draft?

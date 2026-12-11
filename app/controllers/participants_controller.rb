@@ -70,6 +70,7 @@ class ParticipantsController < ApplicationController
     ActiveRecord::Base.transaction do
       @participant.user = find_or_create_user_for(@participant)
       @participant.save!
+      queue_friends_prompt(@participant)
     end
 
     if register_for_current_user?(@participant)
@@ -146,6 +147,12 @@ class ParticipantsController < ApplicationController
   end
 
   private
+
+  def queue_friends_prompt(participant)
+    return unless FriendsProgram.enabled? && !participant.user.admin? && !participant.user.friends_prompt_opted_out?
+
+    participant.draft_ticket&.update!(friends_prompt_pending: true)
+  end
 
   def require_participant_owner!
     head :not_found unless @participant.user_id == current_user.id

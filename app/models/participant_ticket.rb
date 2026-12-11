@@ -2,11 +2,12 @@
 #
 # Table name: participant_tickets
 #
-#  id             :bigint           not null, primary key
-#  invalidated_at :datetime
-#  created_at     :datetime         not null
-#  updated_at     :datetime         not null
-#  participant_id :bigint           not null
+#  id                     :bigint           not null, primary key
+#  friends_prompt_pending :boolean          default(FALSE), not null
+#  invalidated_at         :datetime
+#  created_at             :datetime         not null
+#  updated_at             :datetime         not null
+#  participant_id         :bigint           not null
 #
 # Indexes
 #

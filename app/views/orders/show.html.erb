@@ -2,4 +2,5 @@
   <%= render "submitted_order" %>
 <% else %>
   <%= render "orders/basket" %>
+  <%= render "orders/friends_prompt" if @friends_prompt %>
 <% end %>

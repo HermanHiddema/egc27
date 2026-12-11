@@ -199,3 +199,5 @@ When the user expresses a new coding/UI/process preference in chat:
 - Use the membership form tier colors on the Friends page, with signed-in tier cards linking to the preselected membership form.
 - When Friends purchase forms are opened from the Friends page, preserve that origin in Cancel links; link Friends/sponsor-list references to the acknowledged names on Sponsors.
 - Preselect the participant in Friends purchase forms when the Order owner has exactly one participant; preserve an explicit selection on validation errors.
+
+- Center the Friends invitation popup in the viewport, including on mobile.
