@@ -503,7 +503,7 @@ who_is_here = create_menu_item.call(menu: header_menu, label: "Who is here", pos
   )
 end
 
-create_menu_item.call(menu: header_menu, label: "Sponsors", position: 9, url: "/sponsors")
+create_menu_item.call(menu: header_menu, label: "Sponsors", position: 5, parent: who_is_here, url: "/sponsors")
 create_menu_item.call(menu: header_menu, label: "Venue", position: 10, page_slug: "venue")
 
 sleep = create_menu_item.call(menu: header_menu, label: "Sleep", position: 11, url: "#")

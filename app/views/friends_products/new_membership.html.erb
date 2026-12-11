@@ -1,18 +1,18 @@
 <% admin = controller_path.start_with?("admin/") %>
 <% values = @form_values || {} %>
-<% tier_classes = { "white" => "border-neutral-400 bg-white text-neutral-900", "bronze" => "border-amber-400 bg-amber-100 text-amber-950", "silver" => "border-slate-400 bg-slate-100 text-slate-900", "gold" => "border-yellow-400 bg-yellow-100 text-yellow-950" } %>
 <div class="container-wide py-8 max-w-3xl">
   <h1 class="text-3xl font-bold mb-4">Join Friends program</h1>
   <% unless FriendsProgram.enabled? %><p class="rounded bg-amber-50 p-4 mb-4 text-amber-900">Admin preview only. Checkout is disabled until Friends is enabled.</p><% end %>
   <%= form_with url: (admin ? create_membership_admin_order_path(@order) : create_membership_order_path), scope: :friend_membership, class: "bg-white rounded border p-6 space-y-5", html: { novalidate: true } do |form| %>
-    <div><%= form.label :participant_id, "Participant *", class: "block font-semibold" %><%= form.select :participant_id, @order.user.participants.includes(friend_memberships: { product: { order: :payments } }).order(:last_name, :first_name).map { |p| ["#{p.first_name} #{p.last_name}#{(active = FriendBenefits.new(p).active_membership) ? " · current #{active.tier.capitalize}" : ""}", p.uuid] }, { prompt: "Choose participant", selected: values[:participant_id] }, required: true, class: "w-full border rounded p-2" %></div>
+    <%= hidden_field_tag :from, "friends" if @return_to_friends %>
+    <div><%= form.label :participant_id, "Participant *", class: "block font-semibold" %><%= form.select :participant_id, @participants.map { |p| ["#{p.first_name} #{p.last_name}#{(active = FriendBenefits.new(p).active_membership) ? " · current #{active.tier.capitalize}" : ""}", p.uuid] }, { prompt: "Choose participant", selected: values[:participant_id].presence || @default_participant_id }, required: true, class: "w-full border rounded p-2" %></div>
     <fieldset>
       <legend class="font-semibold mb-2">Friends tier *</legend>
       <div class="flex flex-wrap gap-3">
         <% FriendsProgram::TIERS.each do |tier, price| %>
           <label class="cursor-pointer">
             <%= form.radio_button :tier, tier, checked: values[:tier] == tier, required: true, class: "peer sr-only" %>
-            <span class="inline-flex rounded-lg border px-4 py-3 font-semibold <%= tier_classes.fetch(tier) %> peer-checked:ring-2 peer-checked:ring-brand-blue-700 peer-checked:ring-offset-2 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-blue-700"><%= tier.capitalize %> · <%= Settlement.format_cents(price) %></span>
+            <span class="inline-flex rounded-lg border px-4 py-3 font-semibold <%= FriendsHelper::TIER_CARD_CLASSES.fetch(tier) %> peer-checked:ring-2 peer-checked:ring-brand-blue-700 peer-checked:ring-offset-2 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-blue-700"><%= tier.capitalize %> · <%= Settlement.format_cents(price) %></span>
           </label>
         <% end %>
       </div>
@@ -28,7 +28,7 @@
     <p class="text-sm text-neutral-600">After production deadlines, physical or printed materials can not be changed to reflect changes here</p>
     <div class="flex flex-wrap items-center gap-3">
       <%= form.submit "Join Friends", class: "btn-primary" %>
-      <%= link_to "Cancel", (admin ? edit_admin_order_path(@order) : order_path), class: "btn-secondary" %>
+      <%= link_to "Cancel", (admin ? edit_admin_order_path(@order) : (@return_to_friends ? friends_path : order_path)), class: "btn-secondary" %>
     </div>
   <% end %>
 </div>

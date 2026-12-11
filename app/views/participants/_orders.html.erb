@@ -1,0 +1,20 @@
+<% if products.any? || admin %>
+  <section id="participant-orders" class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mt-6">
+    <h2 class="text-2xl font-semibold mb-4">Orders</h2>
+    <% if products.empty? %><p>No Orders.</p><% end %>
+    <ul class="space-y-3">
+      <% products.group_by(&:order).each do |order, order_products| %>
+        <li>
+          <%= link_to "Order ##{order.id}", (admin ? admin_order_path(order) : (order.draft? ? order_path : submitted_order_path(order))), class: "text-brand-blue-700 underline" %>
+          (<% order_products.each_with_index do |product, index| %><%= ", " if index.positive? %><% item = product.productable %><% label, destination = case item
+            when ParticipantTicket then ["Ticket ##{item.id}", admin ? admin_participant_ticket_path(item) : nil]
+            when FriendMembership then ["#{item.tier.capitalize} membership ##{item.id}", admin ? admin_friend_membership_path(item) : friend_membership_path(item)]
+            when Donation then ["Donation ##{item.id}", admin ? admin_order_path(order, anchor: "product-#{product.id}") : donation_path(item)]
+            else ["Product ##{product.id}", nil]
+            end %><%= destination ? link_to(label, destination, class: "text-brand-blue-700 underline") : label %><% if item.is_a?(ParticipantTicket) && item.invalidated_at %> (Ticket invalidated)<% end %><% end %>)
+          · <%= participant_order_status(order) %>
+        </li>
+      <% end %>
+    </ul>
+  </section>
+<% end %>

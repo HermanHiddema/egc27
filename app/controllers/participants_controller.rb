@@ -10,7 +10,7 @@ class ParticipantsController < ApplicationController
   before_action :refuse_registration_for_existing_account, only: [:create]
 
   def index
-    participants = Participant.includes(:user, participant_tickets: { product: { order: [:payments, :products] } })
+    participants = Participant.includes(:user, { participant_tickets: { product: { order: [:payments, :products] } } }, { friend_memberships: { product: { order: :payments } } })
     @country_filter = params[:country].to_s.upcase.presence
     @sort = permitted_sort
     @direction = permitted_direction
@@ -46,6 +46,11 @@ class ParticipantsController < ApplicationController
 
     @personal_details_visible = user_signed_in? && @participant.user_id == current_user.id
     @has_multiple_participants = @personal_details_visible && current_user.participants.count > 1
+    if @personal_details_visible
+      @order_products = [@participant.participant_tickets, @participant.friend_memberships, @participant.donations].flat_map do |items|
+        items.includes(product: { order: :payments }).filter_map(&:product)
+      end.sort_by { |product| [product.created_at, product.id] }.reverse
+    end
     @participant_order = @participant.current_order
     @participant_payment_action = @participant_order.payment_action if @participant_order&.submitted?
   end

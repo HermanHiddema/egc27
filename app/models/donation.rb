@@ -17,6 +17,8 @@
 #  fk_rails_...  (participant_id => participants.id)
 #
 class Donation < ApplicationRecord
+  include FriendsPurchaseStatus
+
   has_paper_trail
   belongs_to :participant
   has_one :product, as: :productable, dependent: :destroy

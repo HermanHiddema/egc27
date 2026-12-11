@@ -29,7 +29,6 @@
     <h3 class="font-semibold mb-2">Donations</h3>
     <ul class="divide-y divide-gray-200"><% donations.each do |donation| %>
       <li class="py-3"><%= donation.product ? Settlement.format_cents(donation.product.price_cents) : "Donation" %> · Sponsor list: <%= donation.show_in_sponsor_list? ? "Yes" : "No" %>
-        <% if donation.order %> · <%= link_to "Order ##{donation.order.id}", admin_order_path(donation.order), class: "text-brand-blue-700 underline" %><% end %>
         <%= form_with url: donation_recognition_admin_participant_path(participant, donation_id: donation.id), method: :patch, class: "flex gap-3 items-center mt-2 text-sm" do |form| %><%= hidden_field_tag "donation[show_in_sponsor_list]", "0" %><label><%= check_box_tag "donation[show_in_sponsor_list]", "1", donation.show_in_sponsor_list? %> Sponsor list</label><%= form.submit "Save recognition", class: "btn-secondary text-sm" %><% end %>
       </li>
     <% end %></ul>

@@ -5,6 +5,14 @@ class SponsorsController < ApplicationController
 
   def index
     @sponsors = Sponsor.with_attached_logo.order(:name)
+    if friends_visible?
+      @friends_and_donors = Participant.where(id: Donation.select(:participant_id).where(show_in_sponsor_list: true)).or(
+        Participant.where(id: FriendMembership.select(:participant_id))
+      ).includes({ friend_memberships: { product: { order: :payments } } }, { donations: { product: { order: :payments } } }).order(:last_name, :first_name, :id).select do |participant|
+        FriendBenefits.new(participant).active_membership&.show_in_sponsor_list? ||
+          participant.donations.any? { |donation| donation.show_in_sponsor_list? && donation.qualifying_payment_status == :valid }
+      end
+    end
   end
 
   def new

@@ -20,6 +20,8 @@
 #  fk_rails_...  (participant_id => participants.id)
 #
 class FriendMembership < ApplicationRecord
+  include FriendsPurchaseStatus
+
   has_paper_trail
   belongs_to :participant
   has_one :product, as: :productable, dependent: :destroy
@@ -55,36 +57,6 @@ class FriendMembership < ApplicationRecord
     update!(benefits_version: version)
   ensure
     @refreshing_benefits = false
-  end
-
-  def qualifying_payment_status
-    membership_order = association(:product).loaded? ? product&.order : order
-    return :unpaid unless membership_order && !membership_order.cancelled?
-
-    payment = membership_order.payments.find(&:paid?)
-    return :unpaid unless payment
-    return :unknown if payment.amount_refunded_cents.nil? || payment.amount_charged_back_cents.nil?
-    reversed = payment.amount_refunded_cents + payment.amount_charged_back_cents
-    return :invalid if reversed >= payment.amount_cents
-    return :unknown if reversed.positive?
-
-    :valid
-  end
-
-  def purchase_status
-    return "Draft" if order&.draft?
-    return "Canceled" if order&.cancelled?
-
-    case qualifying_payment_status
-    when :valid then "Paid"
-    when :invalid then "Reversed"
-    when :unknown then "Partially reversed — entitlement unresolved"
-    else
-      return "Payment processing" if order&.payments&.any? { |payment| payment.status.in?(%w[open pending authorized]) }
-      return "Payment failed" if order&.payments&.any?(&:unsuccessful?)
-
-      "Awaiting payment"
-    end
   end
 
   def purchase_error

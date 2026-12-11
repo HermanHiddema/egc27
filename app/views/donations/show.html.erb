@@ -1,0 +1,13 @@
+<div class="container-wide py-8 max-w-3xl">
+  <%= link_to "Back to donations and memberships", friends_purchases_path, class: "text-brand-blue-700 underline" %>
+  <h1 class="text-3xl font-bold mt-3 mb-5">Donation #<%= @donation.id %></h1>
+  <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm space-y-3">
+    <p><strong>Participant:</strong> <%= @donation.participant.first_name %> <%= @donation.participant.last_name %></p>
+    <p><strong>Amount:</strong> <%= Settlement.format_cents(@product.price_cents) %></p>
+    <p><strong>Status:</strong> <%= @product.order.draft? ? "Basket item" : @donation.purchase_status %></p>
+    <%= render "friends_purchases/reversals", payments: @product.order.payments %>
+    <p><strong>Order:</strong> <%= link_to "Order ##{@product.order.id}", (@product.order.draft? ? order_path : submitted_order_path(@product.order)), class: "text-brand-blue-700 underline" %></p>
+    <p><strong>Include my name in the Friends/sponsor list:</strong> <%= @donation.show_in_sponsor_list? ? "Yes" : "No" %></p>
+    <p>To change recognition preferences, please contact the organizers.</p>
+  </section>
+</div>

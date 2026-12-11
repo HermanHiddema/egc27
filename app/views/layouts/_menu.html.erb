@@ -59,8 +59,9 @@
 
           <% root_items.each do |root_item| %>
             <% children = visible_menu_items(root_item.children) %>
+            <% children += [@header_sponsor_item] if root_item.label == "Who is here" && @header_sponsor_item && children.none? { |item| item.url == @header_sponsor_item.url } %>
 
-            <% if children.any? %>
+            <% if children.any? || (root_item.label == "Who is here" && friends_visible?) %>
               <details class="responsive-menu-details border-t border-brand-blue-500/40">
                 <summary class="responsive-menu-summary list-none cursor-pointer rounded-md px-2 py-2 text-white text-sm font-medium flex items-center justify-between transition-colors">
                   <span><%= root_item.label %></span>
@@ -91,6 +92,7 @@
                       <%= link_to child.label, menu_item_destination(child), menu_item_link_options(child, link_classes) %>
                     <% end %>
                   <% end %>
+                  <% if root_item.label == "Who is here" && friends_visible? %><%= link_to "Friends of DraGo", friends_path, class: "block rounded-sm py-1.5 text-sm text-white hover:text-brand-yellow-300" %><% end %>
                 </div>
               </details>
             <% else %>
@@ -104,8 +106,9 @@
         <div class="hidden h-12 items-center gap-8 lg:flex">
           <% root_items.each do |root_item| %>
             <% children = visible_menu_items(root_item.children) %>
+            <% children += [@header_sponsor_item] if root_item.label == "Who is here" && @header_sponsor_item && children.none? { |item| item.url == @header_sponsor_item.url } %>
 
-            <% if children.any? %>
+            <% if children.any? || (root_item.label == "Who is here" && friends_visible?) %>
               <% dropdown_classes = ["relative"] %>
               <% dropdown_classes << "z-40" if ["Other Activities", "Eat and Drink"].include?(root_item.label) %>
               <% menu_classes = ["absolute left-0 mt-0 w-48 bg-brand-blue-800 border border-brand-blue-700 rounded-md shadow-lg hidden"] %>
@@ -143,6 +146,7 @@
                       <%= link_to child.label, menu_item_destination(child), menu_item_link_options(child, link_classes) %>
                     <% end %>
                   <% end %>
+                  <% if root_item.label == "Who is here" && friends_visible? %><%= link_to "Friends of DraGo", friends_path, class: "block px-4 py-2 text-white hover:bg-brand-blue-700 hover:text-brand-yellow-300 text-sm" %><% end %>
                 </div>
 
                 <% children.each do |child| %>

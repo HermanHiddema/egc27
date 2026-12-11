@@ -10,6 +10,7 @@ class SponsorsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "h1", text: "Our Sponsors"
+    assert_includes response.body, "The organizations and people that make this event possible"
   end
 
   test "sponsors overview lists each sponsor with description and links" do

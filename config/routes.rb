@@ -170,6 +170,9 @@ Rails.application.routes.draw do
     end
     resource :payment, only: [:new, :create], controller: "payments"
   end
+  get "/friends", to: "friends#show", as: :friends
+  get "/my-donations-and-memberships", to: "friends_purchases#index", as: :friends_purchases
+  resources :donations, only: [:show]
   resources :friend_memberships, only: [:show]
   resources :payments, only: [] do
     collection do
