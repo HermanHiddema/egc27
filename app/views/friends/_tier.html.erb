@@ -1,0 +1,8 @@
+<section class="h-full border rounded-lg p-4 <%= FriendsHelper::TIER_CARD_CLASSES.fetch(tier) %>">
+  <h2 class="text-xl font-semibold"><%= tier.capitalize %> · <%= Settlement.format_cents(price) %></h2>
+  <ul class="list-disc pl-5 mt-3 text-sm space-y-1">
+    <% FriendBenefits.new(nil).display_benefits(FriendMembership.new(tier: tier)).each do |benefit| %>
+      <li><%= benefit.fetch("quantity") %> × <%= benefit.fetch("description") %><% if benefit["duration_minutes"] %> (<%= benefit["duration_minutes"] %> minutes)<% end %></li>
+    <% end %>
+  </ul>
+</section>

@@ -195,3 +195,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - When Friends is enabled, the empty basket message should read “Add a participant ticket, hostel booking, or other product to get started”.
 - In User submitted Orders and Admin Order details, link Friends membership labels to membership details and participant names to participant details. Separate Friends and Donations on participant details with a line above Donations.
 - In the Admin Orders overview, keep the Products column free of links and label Friends products “Donation” and “<tier> membership”.
+- Place Sponsors and Friends of DraGo under Who is here; put Join Friends immediately above Sign out in the User menu.
+- Use the membership form tier colors on the Friends page, with signed-in tier cards linking to the preselected membership form.
+- When Friends purchase forms are opened from the Friends page, preserve that origin in Cancel links; link Friends/sponsor-list references to the acknowledged names on Sponsors.
+- Preselect the participant in Friends purchase forms when the Order owner has exactly one participant; preserve an explicit selection on validation errors.

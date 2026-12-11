@@ -9,7 +9,11 @@ class ApplicationController < ActionController::Base
   before_action :set_navigation_menus
   before_action :set_paper_trail_whodunnit
 
-  helper_method :outstanding_orders, :dismissed_outstanding_order_ids
+  helper_method :outstanding_orders, :dismissed_outstanding_order_ids, :friends_visible?
+
+  def friends_visible?
+    FriendsProgram.enabled? || current_user&.admin?
+  end
 
   def outstanding_orders
     @outstanding_orders ||= current_user.orders.submitted.where(cancelled_at: nil).where.not(id: Payment.completed.select(:order_id)).to_a
@@ -62,6 +66,13 @@ class ApplicationController < ActionController::Base
         .ordered
         .includes(:page, children: [:page, { children: :page }])
         .select { |item| item.visible_to?(current_user) }
+
+      # Older menus place Sponsors at the root. Present that existing entry under
+      # Who is here without rewriting an administrator-managed menu.
+      if @header_menu_root_items.any? { |item| item.label == "Who is here" }
+        @header_sponsor_item = @header_menu_root_items.find { |item| item.label == "Sponsors" }
+        @header_menu_root_items = @header_menu_root_items.reject { |item| item == @header_sponsor_item }
+      end
     end
 
     @footer_menu = Menu.active.find_by(location: "footer")

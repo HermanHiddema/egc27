@@ -1,0 +1,3 @@
+<% payments.select { |payment| payment.amount_refunded_cents.to_i.positive? || payment.amount_charged_back_cents.to_i.positive? }.each do |payment| %>
+  <p class="text-sm text-amber-800">Order payment<% if payment.amount_refunded_cents.to_i.positive? %> · Refunded: <%= Settlement.format_cents(payment.amount_refunded_cents) %><% end %><% if payment.amount_charged_back_cents.to_i.positive? %> · Charged back: <%= Settlement.format_cents(payment.amount_charged_back_cents) %><% end %>. Refunds and chargebacks are shown for the whole Order.</p>
+<% end %>

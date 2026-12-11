@@ -87,12 +87,18 @@ DraGo's Summer Festival
                   <% if (registration_link = user_registration_menu_link(current_user)) %>
                     <%= link_to registration_link[:label], registration_link[:path], class: "block px-4 py-2 text-sm text-brand-yellow-300 hover:text-brand-yellow-400 transition-colors" %>
                   <% end %>
+                  <% if Product.where(order_id: current_user.orders.select(:id), productable_type: %w[Donation FriendMembership]).exists? %>
+                    <%= link_to "My donations and memberships", friends_purchases_path, class: "block px-4 py-2 text-sm text-brand-yellow-300 hover:text-brand-yellow-400" %>
+                  <% end %>
                   <%= link_to "My hostel bookings", hostel_bookings_path, class: "block px-4 py-2 text-sm text-brand-yellow-300 hover:text-brand-yellow-400 transition-colors" %>
                   <% if current_user.can_edit? %>
                     <%= link_to "Admin", dashboard_path, class: "block px-4 py-2 text-sm text-brand-yellow-300 hover:text-brand-yellow-400 transition-colors" %>
                   <% end %>
                   <% (@user_menu_root_items || []).each do |user_menu_item| %>
                     <%= link_to user_menu_item.label, menu_item_destination(user_menu_item), menu_item_link_options(user_menu_item, "block px-4 py-2 text-sm text-brand-yellow-300 hover:text-brand-yellow-400 transition-colors") %>
+                  <% end %>
+                  <% if friends_visible? %>
+                    <%= link_to "Join Friends", new_membership_order_path, class: "block px-4 py-2 text-sm text-brand-yellow-300 hover:text-brand-yellow-400" %>
                   <% end %>
                   <%= button_to "Sign out",
                                 destroy_user_session_path,

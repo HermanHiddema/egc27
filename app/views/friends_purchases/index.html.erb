@@ -1,0 +1,22 @@
+<div class="container-wide py-8 max-w-4xl">
+  <h1 class="text-3xl font-bold mb-6">My donations and memberships</h1>
+  <% [["Friends memberships", @memberships], ["Donations", @donations]].each do |heading, items| %>
+    <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mb-6">
+      <h2 class="text-2xl font-semibold mb-4"><%= heading %></h2>
+      <% if items.empty? %><p>None</p><% end %>
+      <ul class="divide-y divide-gray-200">
+        <% items.each do |item| %>
+          <% product = item.product; order = product.order %>
+          <li class="py-3 space-y-1">
+            <p class="font-semibold"><%= link_to(item.is_a?(FriendMembership) ? "#{item.tier.capitalize} membership ##{item.id}" : "Donation ##{item.id}", item, class: "text-brand-blue-700 underline") %> · <%= item.participant.first_name %> <%= item.participant.last_name %></p>
+            <p><%= Settlement.format_cents(product.price_cents) %> · <%= link_to "Order ##{order.id}", (order.draft? ? order_path : submitted_order_path(order)), class: "text-brand-blue-700 underline" %> · <%= order.draft? ? "Basket item" : item.purchase_status %></p>
+            <%= render "friends_purchases/reversals", payments: order.payments %>
+            <% if item.is_a?(FriendMembership) %><p>Benefits <%= item.benefits_version %> · Badge: <%= item.show_badge? ? "Yes" : "No" %></p><% end %>
+            <p>Sponsor list: <%= item.show_in_sponsor_list? ? "Yes" : "No" %></p>
+          </li>
+        <% end %>
+      </ul>
+    </section>
+  <% end %>
+  <p>To change recognition preferences, please contact the organizers.</p>
+</div>

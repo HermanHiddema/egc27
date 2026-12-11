@@ -1,0 +1,28 @@
+<div class="container-wide py-8">
+  <h1 class="text-4xl font-bold mb-4">Friends of DraGo</h1>
+  <% unless FriendsProgram.enabled? %><p class="bg-yellow-100 p-3 mb-4">Admin preview: Friends is not yet available to the public.</p><% end %>
+  <div class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm space-y-4">
+    <p>DraGo wants to host an unforgettable Go festival for players on any budget, so registration fees are as low as possible. Do you have a little extra room in your budget? Then please support DraGo with an additional donation, or join the official “Friends of DraGo” program to upgrade your registration and unlock your rewards. See the table below for details.</p>
+    <p>Coming as a non-playing visitor? You can still join the Friends program! We can tailor the rewards to fit you, or you can pass them along to another attendee.</p>
+    <p>Not ready to decide today? You can join the Friends program anytime in your private menu (top-right corner after logging in).</p>
+    <h2 class="text-2xl font-semibold">Friend memberships</h2>
+    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <% FriendsProgram::TIERS.each do |tier, price| %>
+        <% if user_signed_in? %>
+          <%= link_to new_membership_order_path(tier: tier, from: "friends"), class: "block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue-700", aria: { label: "Join Friends at the #{tier.capitalize} tier" } do %>
+            <%= render "tier", tier: tier, price: price %>
+          <% end %>
+        <% else %>
+          <%= render "tier", tier: tier, price: price %>
+        <% end %>
+      <% end %>
+    </div>
+    <p>Physical benefits are cumulative when purchasing multiple tiers. You may choose whether to display a Friends badge on the website and a special physical conference badge, and whether your name appears in the <%= link_to "Friends/sponsor list", sponsors_path(anchor: "friends-and-donors"), class: "text-brand-blue-700 underline" %> and other named acknowledgments.</p>
+    <p>A Friends membership includes benefits; a donation supports DraGo without benefits.</p>
+    <div class="flex flex-wrap gap-3">
+      <%= link_to(user_signed_in? ? "Join Friends" : "Register to join Friends", user_signed_in? ? new_membership_order_path(from: "friends") : new_participant_path, class: "btn-primary") %>
+      <%= link_to(user_signed_in? ? "Donate" : "Register to donate", user_signed_in? ? new_donation_order_path(from: "friends") : new_participant_path, class: "btn-primary") %>
+    </div>
+    <p class="text-sm text-neutral-600">Benefits listed are based on DraGo's Friends program benefits schedule (version <%= FriendsProgram::CURRENT_BENEFITS_VERSION.delete_prefix("v") %>). Exact arrangements may depend on availability and the dates you attend.</p>
+  </div>
+</div>

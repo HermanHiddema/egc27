@@ -4,9 +4,10 @@
   <h1 class="text-3xl font-bold mb-4">Add donation</h1>
   <% unless FriendsProgram.enabled? %><p class="rounded bg-amber-50 p-4 mb-4 text-amber-900">Admin preview only. Checkout is disabled until Friends is enabled.</p><% end %>
   <%= form_with url: (admin ? create_donation_admin_order_path(@order) : create_donation_order_path), scope: :donation, class: "bg-white rounded border p-6 space-y-5", data: { controller: "donation-amount" }, html: { novalidate: true } do |form| %>
+    <%= hidden_field_tag :from, "friends" if @return_to_friends %>
     <div>
       <%= form.label :participant_id, "Participant *", class: "block font-semibold" %>
-      <%= form.select :participant_id, @order.user.participants.order(:last_name, :first_name).map { |p| ["#{p.first_name} #{p.last_name}", p.uuid] }, { prompt: "Choose participant", selected: values[:participant_id] }, required: true, class: "w-full border rounded p-2" %>
+      <%= form.select :participant_id, @participants.map { |p| ["#{p.first_name} #{p.last_name}", p.uuid] }, { prompt: "Choose participant", selected: values[:participant_id].presence || @default_participant_id }, required: true, class: "w-full border rounded p-2" %>
     </div>
     <fieldset>
       <legend class="font-semibold mb-2">Amount *</legend>
@@ -29,7 +30,7 @@
     <p class="text-sm text-neutral-600">Changes to printed material after production deadlines may not be reflected.</p>
     <div class="flex flex-wrap items-center gap-3">
       <%= form.submit "Add donation", class: "btn-primary" %>
-      <%= link_to "Cancel", (admin ? edit_admin_order_path(@order) : order_path), class: "btn-secondary" %>
+      <%= link_to "Cancel", (admin ? edit_admin_order_path(@order) : (@return_to_friends ? friends_path : order_path)), class: "btn-secondary" %>
     </div>
   <% end %>
 </div>

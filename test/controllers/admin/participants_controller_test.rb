@@ -154,7 +154,7 @@ end
     get admin_participant_path(participants(:visitor_one))
     assert_response :success
     assert_match "No valid participant ticket", response.body
-    assert_match "No ticket orders", response.body
+    assert_match "No Orders", response.body
   end
 
   test "participant details require admin access" do

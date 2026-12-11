@@ -5,6 +5,7 @@
     <p><strong>Participant:</strong> <%= @membership.participant.first_name %> <%= @membership.participant.last_name %></p>
     <p><strong>Status:</strong> <%= @membership.purchase_status %></p>
     <p><strong>Price:</strong> <%= Settlement.format_cents(@product.price_cents) %></p>
+    <%= render "friends_purchases/reversals", payments: @product.order.payments %>
     <p><strong>Order:</strong> <%= link_to "Order ##{@product.order.id}", (@product.order.draft? ? order_path : submitted_order_path(@product.order)), class: "text-brand-blue-700 underline" %></p>
     <p><strong>Benefits version:</strong> <%= @membership.benefits_version %></p>
     <p><strong>Show my Friends badge:</strong> <%= @membership.show_badge? ? "Yes" : "No" %></p>

@@ -32,7 +32,6 @@
       <h2 class="text-2xl font-semibold mb-2">Donations</h2>
       <ul class="divide-y divide-gray-200"><% donations.each do |donation| %>
         <li class="py-3"><%= donation.product ? Settlement.format_cents(donation.product.price_cents) : "Donation" %> · Sponsor list: <%= donation.show_in_sponsor_list? ? "Yes" : "No" %>
-          <% if donation.order %> · <%= link_to "Order ##{donation.order.id}", (donation.order.draft? ? order_path : submitted_order_path(donation.order)), class: "text-brand-blue-700 underline" %><% end %>
         </li>
       <% end %></ul>
     <% end %>

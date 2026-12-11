@@ -2,7 +2,7 @@
   <div class="flex justify-between items-center mb-8">
     <div>
       <h1 class="text-4xl font-bold">Our Sponsors</h1>
-      <p class="text-gray-600 mt-2">The organisations that make this event possible.</p>
+      <p class="text-gray-600 mt-2">The organizations and people that make this event possible.</p>
     </div>
     <% if current_user&.can_delete? %>
       <%= link_to "New Sponsor", new_sponsor_path, class: "btn-primary" %>
@@ -62,4 +62,12 @@
       </div>
     <% end %>
   </div>
+<% if @friends_and_donors.present? %>
+  <section id="friends-and-donors" class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mt-8">
+    <h2 class="text-2xl font-semibold mb-4">Friends &amp; Donors</h2>
+    <% unless FriendsProgram.enabled? %><p class="bg-yellow-100 p-3 mb-4">Admin preview: Friends is not yet public.</p><% end %>
+    <p><%= safe_join(@friends_and_donors.map { |participant| "#{participant.first_name} #{participant.last_name}" }, ", ") %></p>
+    <p class="mt-4"><%= link_to "Contribute", friends_path, class: "btn-primary" %></p>
+  </section>
+<% end %>
 </div>

@@ -30,6 +30,50 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "donation and membership forms preselect the only participant" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:two)
+    [new_donation_order_path, new_membership_order_path].each do |path|
+      get path
+      assert_response :success
+      assert_select "select[name$='[participant_id]'] option[selected][value=?]", participants(:two).uuid
+    end
+  end
+
+  test "forms leave participant unselected when the account has several participants" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    [new_donation_order_path, new_membership_order_path].each do |path|
+      get path
+      assert_response :success
+      assert_select "select[name$='[participant_id]'] option[selected][value!='']", count: 0
+    end
+  end
+
+  test "a selected participant is preserved when a form returns with errors" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    post create_donation_order_path, params: { donation: { participant_id: participants(:three).uuid, amount_option: "other", custom_amount: "" } }
+    assert_response :unprocessable_entity
+    assert_select "select[name='donation[participant_id]'] option[selected][value=?]", participants(:three).uuid
+  end
+
+  test "Friends page purchase forms cancel back to the information page" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    [new_donation_order_path(from: "friends"), new_membership_order_path(from: "friends")].each do |path|
+      get path
+      assert_response :success
+      assert_select "a[href=?]", friends_path, text: "Cancel"
+      assert_select "input[name=from][value=friends]", count: 1
+    end
+    [create_donation_order_path, create_membership_order_path].each do |path|
+      post path, params: { from: "friends", donation: { participant_id: "", amount_option: "" }, friend_membership: { participant_id: "", tier: "" } }
+      assert_response :unprocessable_entity
+      assert_select "a[href=?]", friends_path, text: "Cancel"
+    end
+  end
+
   test "enabled users can create and remove a donation without an edit action" do
     ENV["FRIENDS_ENABLED"] = "true"
     sign_in users(:one)

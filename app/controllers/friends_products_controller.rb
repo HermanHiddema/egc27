@@ -1,6 +1,8 @@
 class FriendsProductsController < ApplicationController
   before_action :require_available!
   before_action :set_order
+  before_action :set_friends_return_destination
+  before_action :set_participants
 
   def new_donation
     render :new_donation
@@ -33,6 +35,7 @@ class FriendsProductsController < ApplicationController
   end
 
   def new_membership
+    @form_values = { tier: params[:tier] } if FriendsProgram::TIERS.key?(params[:tier])
     render :new_membership
   end
 
@@ -53,6 +56,15 @@ class FriendsProductsController < ApplicationController
   end
 
   private
+
+  def set_participants
+    @participants = @order.user.participants.includes(friend_memberships: { product: { order: :payments } }).order(:last_name, :first_name).to_a
+    @default_participant_id = @participants.one? ? @participants.first.uuid : nil
+  end
+
+  def set_friends_return_destination
+    @return_to_friends = params[:from] == "friends"
+  end
 
   def set_order
     @order = current_user.orders.drafts.first || current_user.orders.build(status: "draft")
