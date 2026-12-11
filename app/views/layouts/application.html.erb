@@ -2,6 +2,7 @@
 <html>
   <head>
     <title><%= content_for(:title) || "EGC 2027" %></title>
+    <%= tag.meta name: "shopping-basket-path", content: order_path %>
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="application-name" content="Egc27">
@@ -80,7 +81,7 @@ DraGo's Summer Festival
 
                 <div id="user-menu" data-dropdown-target="menu" class="absolute right-0 mt-0 w-48 bg-brand-red-600 border border-brand-yellow-800 rounded-md shadow-lg hidden z-50">
                   <%= link_to "Account", edit_user_registration_path, class: "block px-4 py-2 text-sm text-brand-yellow-300 hover:text-brand-yellow-400 transition-colors" %>
-                  <%= link_to "My basket", order_path, class: "block px-4 py-2 text-sm text-brand-yellow-300 hover:text-brand-yellow-400 transition-colors" %>
+                  <%= link_to "My basket", order_path, data: { turbo_prefetch: false }, class: "block px-4 py-2 text-sm text-brand-yellow-300 hover:text-brand-yellow-400 transition-colors" %>
                   <%= link_to submitted_orders_path, class: "flex items-center justify-between gap-2 px-4 py-2 text-sm text-brand-yellow-300 hover:text-brand-yellow-400 transition-colors" do %>
                     My Orders <%= render "layouts/outstanding_count", count: outstanding.size, show_label: true %>
                   <% end %>

@@ -54,4 +54,37 @@ class FriendsPromptTest < ApplicationSystemTestCase
       find("dialog[open]").send_keys(:escape)
     end
   end
+  test "hovering the basket icon still shows the pending invitation" do
+    visit root_path
+    link = find("a[title='Shopping basket']", visible: true)
+    assert_equal "false", link["data-turbo-prefetch"]
+    hover_then_click_basket(link)
+  end
+
+  test "hovering My basket in the user menu still shows the pending invitation" do
+    visit root_path
+    find("button[aria-controls='user-menu']").click
+    link = find("#user-menu a", text: "My basket")
+    assert_equal "false", link["data-turbo-prefetch"]
+    hover_then_click_basket(link)
+  end
+
+  test "other basket links also preserve the invitation after hover" do
+    visit submitted_orders_path
+    link = find("main a", text: "My basket")
+    hover_then_click_basket(link)
+  end
+
+  private
+
+  def hover_then_click_basket(link)
+    link.hover
+    # Turbo waits 100ms before starting its prefetch.
+    page.evaluate_async_script("const done = arguments[arguments.length - 1]; setTimeout(done, 400)")
+    assert @ticket.reload.friends_prompt_pending?
+    link.click
+    assert_selector "dialog[open]", text: "How about joining the Friends of DraGo?"
+    assert_not @ticket.reload.friends_prompt_pending?
+  end
+
 end
