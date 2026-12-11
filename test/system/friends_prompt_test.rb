@@ -86,5 +86,4 @@ class FriendsPromptTest < ApplicationSystemTestCase
     assert_selector "dialog[open]", text: "How about joining the Friends of DraGo?"
     assert_not @ticket.reload.friends_prompt_pending?
   end
-
 end
