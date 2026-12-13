@@ -24,6 +24,18 @@ class FriendsPromptsControllerTest < ActionDispatch::IntegrationTest
     assert_empty @user.orders.drafts
   end
 
+  test "basket groups all product actions above the product sections" do
+    get order_path
+    assert_select "[data-basket-add-actions]" do
+      assert_select "a", text: "Add participant ticket"
+      assert_select "a", text: "Add hostel booking"
+      assert_select "a", text: "Add donation"
+      assert_select "a", text: "Join Friends"
+    end
+    assert_equal ["Participant tickets", "Hostel bookings", "Donations", "Friends memberships"], css_select("[data-basket-product-sections] h2").map(&:text)
+    assert_select "button[disabled]", text: "Pay now"
+  end
+
   test "dismissal suppresses only the immediate redirect" do
     get order_path
     post friends_prompt_order_path, params: { choice: "dismiss" }

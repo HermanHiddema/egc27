@@ -1,0 +1,11 @@
+<dialog id="basket-confirmation-dialog" aria-labelledby="basket-confirmation-title" aria-describedby="basket-confirmation-message" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-lg border-0 p-0 shadow-xl backdrop:bg-black/50">
+  <div class="bg-white p-6">
+    <h2 id="basket-confirmation-title" class="text-xl font-semibold text-brand-blue-900">Confirm action</h2>
+    <p id="basket-confirmation-message" class="mt-4 text-neutral-700"></p>
+    <% if local_assigns.fetch(:allow_opt_out, true) %><label class="mt-4 flex items-center gap-2"><input type="checkbox" id="basket-confirmation-opt-out"> Don't show this message again</label><% end %>
+    <form method="dialog" data-turbo="false" class="mt-6 flex flex-wrap justify-end gap-3">
+      <button type="submit" value="dismiss" class="btn-secondary" autofocus>Cancel</button>
+      <button type="submit" value="confirm" class="btn-primary">OK</button>
+    </form>
+  </div>
+</dialog>

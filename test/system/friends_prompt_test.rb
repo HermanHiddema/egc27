@@ -57,7 +57,7 @@ class FriendsPromptTest < ApplicationSystemTestCase
   end
   test "hovering the basket icon still shows the invitation" do
     visit root_path
-    link = find("a[title='Shopping basket']", visible: true)
+    link = find("a[title='My shopping basket']", visible: true)
     assert_equal "false", link["data-turbo-prefetch"]
     hover_then_click_basket(link)
   end
@@ -113,7 +113,7 @@ class FriendsPromptTest < ApplicationSystemTestCase
     assert_text "Join Friends program"
     page.go_back
     assert_current_path order_path
-    assert_text "Shopping basket"
+    assert_text "My shopping basket"
     assert_no_selector "dialog[open]"
     refresh
     assert_no_selector "dialog[open]"
@@ -145,7 +145,7 @@ class FriendsPromptTest < ApplicationSystemTestCase
     link.click
     assert_text "Join Friends program"
     click_link "Cancel"
-    assert_text "Shopping basket"
+    assert_text "My shopping basket"
     assert_no_selector "dialog[open]"
   end
 

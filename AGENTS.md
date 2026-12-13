@@ -120,7 +120,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - In the Admin Add payment Order summary, place a divider below the products and above the total; reject future manual payment dates with a clear error.
 - Reuse shared Shopping Basket partials and participant forms for Admin Orders; place a searchable owner selector at the top right, and confirm owner changes before clearing products. New Admin-registered participants belong to the selected Order owner (superseding the earlier Admin-owned default).
 - Use autocomplete dropdowns for Admin participant selection. All participant tickets must belong to participants owned by the Order's User, including Admin-created Orders (superseding the temporary Admin-owned exception). When selecting another user's participant, offer Change owner (add the ticket and return to the basket) or Cancel (return to participant selection); do not offer Keep owner.
-- Make Admin owner selection a typable dropdown with a blank filter on opening and immediate saving on selection; title existing baskets "Shopping Basket for Order <id>". For existing unpaid tickets, advise paying or canceling the linked Orders while keeping the current basket open.
+- Make Admin owner selection a typable dropdown with a blank filter on opening and immediate saving on selection; title the shared Admin basket "Create order (Admin)" and show the Order ID when present. For existing unpaid tickets, advise paying or canceling the linked Orders while keeping the current basket open.
 - Explain draft conflicts as "<user name> already has a draft order. This order needs to be completed before a new order in their name can be processed." and link that Order in the same message. Offer Admin draft deletion from the basket, Order details and draft overview, including empty drafts.
 - Do not persist empty User draft Orders when viewing or prefetching the basket or participant selection; create drafts when adding Products, and do not automatically replace submitted Orders.
 - When Admins follow an unpaid-ticket Order link from a draft basket, return to that draft's participant selection after canceling the unpaid Order or deleting its draft.
@@ -191,7 +191,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - When Friends is enabled, label the Admin Participant detail order section “Orders” and list Orders for the participant’s tickets, donations, and Friends memberships, linking each product label to its details.
 - Before User or Admin checkout, compare the displayed Friends membership benefits versions with the current versions and ask for review if they differ.
 - Link benefits-change messages and basket membership labels to membership details showing the applicable benefits; draft details return to the originating basket.
-- In shopping baskets, order sections as participant tickets, hostel bookings, Donations, then Friends memberships; place Donations and Friends memberships side by side when space allows.
+- In shopping baskets, keep all add-product actions together and visible at the top while scrolling, and show participant tickets, hostel bookings, Donations, then Friends memberships as sections in one white block.
 - When Friends is enabled, the empty basket message should read “Add a participant ticket, hostel booking, or other product to get started”.
 - In User submitted Orders and Admin Order details, link Friends membership labels to membership details and participant names to participant details. Separate Friends and Donations on participant details with a line above Donations.
 - In the Admin Orders overview, keep the Products column free of links and label Friends products “Donation” and “<tier> membership”.
@@ -206,3 +206,11 @@ When the user expresses a new coding/UI/process preference in chat:
 - Label Friends and Donations explanation links that open a new tab with “(opens in a new tab)”.
 - Preselect Bronze on the Friends membership form unless a tier was explicitly selected.
 - Explain donations on the donation form and link to the Friends information page in a new tab.
+- Label the User basket checkout button “Pay now”.
+- Center the Admin Cancel order confirmation in the viewport, including on mobile.
+
+- Title the User basket and its toolbar tooltip “My shopping basket”.
+- In Admin baskets, label emptying the basket “Remove all”; use the requested registration-preservation messages and a “Don't show this message again” option for Remove all and Delete draft Order confirmations.
+- Explain both basket emptying actions with “Empty your shopping basket? Participants will stay registered and can be paid for in a future order.”
+- In draft deletion confirmations, mention provisional tickets and other products; describe basket contents as participant tickets and other products.
+- Style the User empty-basket confirmation like the Admin basket confirmations.

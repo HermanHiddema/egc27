@@ -33,6 +33,24 @@ class AdminOrderCancellationTest < ApplicationSystemTestCase
     assert order.reload.cancelled?
   end
 
+  test "the confirmation is centered on desktop and mobile" do
+    visit admin_order_path(orders(:three))
+    [[1400, 1000], [390, 844]].each do |width, height|
+      page.current_window.resize_to(width, height)
+      click_button "Cancel order"
+      dialog = find("#order-cancellation-dialog[open]")
+      position = dialog.evaluate_script(<<~JS)
+        (() => {
+          const box = this.getBoundingClientRect();
+          return { x: box.left + box.width / 2 - document.documentElement.clientWidth / 2, y: box.top + box.height / 2 - document.documentElement.clientHeight / 2 };
+        })()
+      JS
+      assert_in_delta 0, position["x"], 2
+      assert_in_delta 0, position["y"], 2
+      within(dialog) { click_button "Do not cancel" }
+    end
+  end
+
   test "the Orders overview uses the same confirmation" do
     order = orders(:three)
     visit admin_orders_path

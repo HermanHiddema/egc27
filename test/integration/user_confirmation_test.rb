@@ -23,7 +23,7 @@ class UserConfirmationTest < ActionDispatch::IntegrationTest
     assert_redirected_to order_path
     assert user.reload.valid_password?("newpassword123")
     follow_redirect!
-    assert_select "h1", "Shopping basket"
+    assert_select "h1", "My shopping basket"
     assert_match "#{participant.first_name} #{participant.last_name}", response.body
     assert participant.reload.draft_ticket.present?
   end

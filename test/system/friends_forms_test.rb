@@ -34,7 +34,7 @@ class FriendsFormsTest < ApplicationSystemTestCase
     assert_text "After production deadlines, physical or printed materials can not be changed to reflect changes here"
   end
 
-  test "basket puts Donations and Friends side by side when there is room" do
+  test "basket groups product actions above vertically ordered sections" do
     page.current_window.resize_to(1400, 1000)
     visit new_admin_order_path
     headings = all("[data-basket-content] h2").map(&:text)
@@ -44,13 +44,31 @@ class FriendsFormsTest < ApplicationSystemTestCase
     cards = all("[data-friends-basket-sections] > section")
     assert_equal 2, cards.size
     positions = cards.map { |card| card.evaluate_script("this.getBoundingClientRect().toJSON()") }
-    assert_in_delta positions[0]["top"], positions[1]["top"], 1
-    assert_operator positions[1]["left"], :>, positions[0]["left"]
+    assert_operator positions[1]["top"], :>=, positions[0]["bottom"]
+    assert_selector "[data-basket-add-actions] form, [data-basket-add-actions] a", count: 4
+    assert_operator find("[data-basket-add-actions]").evaluate_script("this.getBoundingClientRect().bottom"), :<=, positions[0]["top"]
 
     page.current_window.resize_to(390, 844)
+    visit new_admin_order_path
+    cards = all("[data-friends-basket-sections] > section")
     positions = cards.map { |card| card.evaluate_script("this.getBoundingClientRect().toJSON()") }
-    assert_operator positions[1]["top"], :>, positions[0]["bottom"]
+    assert_operator positions[1]["top"], :>=, positions[0]["bottom"]
   ensure
     page.current_window.resize_to(1400, 1400)
   end
+
+  test "basket actions stay visible while scrolling on mobile" do
+    page.current_window.resize_to(390, 844)
+    visit new_admin_order_path
+    page.execute_script("window.scrollTo(0, 650)")
+    page.evaluate_async_script("const done = arguments[arguments.length - 1]; setTimeout(done, 400)")
+    position = find("[data-basket-add-actions]").evaluate_script("this.getBoundingClientRect().toJSON()")
+    assert_operator position["top"], :>=, 48
+    assert_in_delta 48, position["top"], 3
+    assert_operator position["bottom"], :<, page.evaluate_script("window.innerHeight")
+  ensure
+    page.current_window.resize_to(1400, 1400)
+  end
+
+
 end

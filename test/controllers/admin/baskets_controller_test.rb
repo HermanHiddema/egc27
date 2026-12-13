@@ -13,12 +13,27 @@ class Admin::BasketsControllerTest < ActionDispatch::IntegrationTest
       get new_admin_order_path
     end
     assert_response :success
-    assert_select "h1", text: "Shopping basket"
+    assert_select "h1", text: "Create order (Admin)"
+    assert_select "p", text: "Review your participant tickets and other products before checkout"
     assert_select "h2", text: "Participant tickets"
     assert_select "h2", text: "Hostel bookings"
     assert_select "input[name='order[user_id]'][value='#{users(:admin).id}']"
     assert_select "input[role='combobox']"
     assert_select "form[action='#{admin_orders_path}'] input[name='next_step'][value='participant']"
+  end
+
+  test "admin basket uses the requested removal and draft deletion messages" do
+    participant = participants(:one).dup
+    participant.uuid = SecureRandom.uuid
+    participant.egd_pin = nil
+    participant.user = users(:admin)
+    participant.email = users(:admin).email
+    participant.save!
+    order = participant.draft_ticket.order
+    get edit_admin_order_path(order)
+    assert_select "form[action=?][data-turbo-confirm=?] button", empty_admin_order_path(order), "Empty your shopping basket? Participants will stay registered and can be paid for in a future order.", text: "Remove all"
+    assert_select "form[action=?][data-turbo-confirm=?]", discard_admin_order_path(order), "Delete draft order ##{order.id} and its provisional tickets and other products? Participants will stay registered. A new draft Order can then be created for this user."
+    assert_select "#basket-confirmation-dialog label", text: /Don't show this message again/
   end
 
   test "the add ticket action creates a draft as needed and opens shared participant selection" do
@@ -298,7 +313,8 @@ class Admin::BasketsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[role='alert']", text: /User Two already has a draft order. This order needs to be completed before a new order in their name can be processed./ do
       assert_select "a[href='#{admin_order_path(existing)}']", text: "Order ##{existing.id}"
     end
-    assert_select "h1", text: "Shopping Basket for Order #{order.id}"
+    assert_select "h1", text: "Create order (Admin)"
+    assert_select "p", text: "Order ##{order.id}"
     assert_equal users(:admin), order.reload.user
     assert_empty existing.products
   end

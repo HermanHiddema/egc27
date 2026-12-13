@@ -29,7 +29,7 @@ class AdminBasketTest < ApplicationSystemTestCase
     assert_text "Change Order owner"
     assert_text "Zeta Searcher"
     click_button "Change owner"
-    assert_text "Shopping Basket for Order"
+    assert_text "Create order (Admin)"
     assert_text "Zeta Searcher"
     assert_equal @participant.user_id, @participant.reload.current_order.user_id
     assert_selector "a[aria-label='Edit participant ticket for Zeta Searcher']"
@@ -37,13 +37,13 @@ class AdminBasketTest < ApplicationSystemTestCase
 
   test "the shared owner autocomplete selects another user without an initial creation screen" do
     visit new_admin_order_path
-    assert_text "Shopping basket"
+    assert_text "Create order (Admin)"
     find("button[aria-haspopup='listbox']").click
     field = find("input[role='combobox']")
     field.set(users(:two).email[0, 3])
     assert_selector "[role='option']", text: users(:two).email
     find("[role='option']", text: users(:two).email).click
-    assert_text "Shopping Basket for Order"
+    assert_text "Create order (Admin)"
     assert_selector "input[name='order[user_id]'][value='#{users(:two).id}']", visible: :all
     assert_equal users(:two), Order.last.user
   end
@@ -64,7 +64,7 @@ class AdminBasketTest < ApplicationSystemTestCase
     assert_equal users(:admin), order.reload.user
     assert_equal 1, order.products.count
     click_button "Change owner and empty basket"
-    assert_text "Shopping Basket for Order #{order.id}"
+    assert_text "Order ##{order.id}"
     assert_equal users(:two), order.reload.user
     assert_empty order.products
     assert participant.reload.persisted?
