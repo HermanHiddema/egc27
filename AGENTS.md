@@ -201,3 +201,8 @@ When the user expresses a new coding/UI/process preference in chat:
 - Preselect the participant in Friends purchase forms when the Order owner has exactly one participant; preserve an explicit selection on validation errors.
 
 - Center the Friends invitation popup in the viewport, including on mobile.
+
+- Show the Friends invitation on every basket visit when enabled, except on refresh, immediately after dismissal, leaving a Friends or donation form, adding a Friends membership or donation, removing a product or emptying the basket, or when the user has permanently opted out.
+- Label Friends and Donations explanation links that open a new tab with “(opens in a new tab)”.
+- Preselect Bronze on the Friends membership form unless a tier was explicitly selected.
+- Explain donations on the donation form and link to the Friends information page in a new tab.

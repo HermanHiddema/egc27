@@ -2,10 +2,31 @@
 import "@hotwired/turbo-rails"
 import "controllers"
 
-// A prefetched basket response cannot consume an invitation, and Turbo may
-// otherwise reuse that response on the actual visit.
+// Basket and Friends form visits set one-visit prompt state; prefetches must not.
 document.addEventListener("turbo:before-prefetch", (event) => {
-  const basketPath = document.querySelector('meta[name="shopping-basket-path"]')?.content
+  const paths = ["shopping-basket-path", "friends-membership-form-path", "donation-form-path"]
+    .map((name) => document.querySelector(`meta[name="${name}"]`)?.content)
   const link = event.target
-  if (basketPath && link.origin === window.location.origin && link.pathname === basketPath) event.preventDefault()
+  if (link.origin === window.location.origin && paths.includes(link.pathname)) event.preventDefault()
+})
+
+// Browser history can restore a previously dismissed dialog without a request.
+window.addEventListener("pageshow", (event) => {
+  const basketPath = document.querySelector('meta[name="shopping-basket-path"]')?.content
+  if (event.persisted && basketPath && window.location.pathname === basketPath) {
+    sessionStorage.setItem("restoring-basket", "true")
+    window.location.reload()
+  }
+})
+
+// A reload stays on the current basket visit; a Turbo visit starts a new one.
+const basketPath = document.querySelector('meta[name="shopping-basket-path"]')?.content
+const restoringBasket = sessionStorage.getItem("restoring-basket") === "true"
+sessionStorage.removeItem("restoring-basket")
+if (!restoringBasket && basketPath && window.location.pathname === basketPath &&
+    performance.getEntriesByType("navigation")[0]?.type === "reload") {
+  document.documentElement.dataset.basketReload = "true"
+}
+document.addEventListener("turbo:before-render", () => {
+  delete document.documentElement.dataset.basketReload
 })
