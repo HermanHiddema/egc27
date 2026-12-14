@@ -68,7 +68,7 @@ class FriendsProductsController < ApplicationController
     return if controller_path.start_with?("admin/") || @return_to_friends
     return if request.headers["Purpose"] == "prefetch" || request.headers["X-Sec-Purpose"].to_s.include?("prefetch") || request.headers["Sec-Purpose"].to_s.include?("prefetch")
 
-    flash[:friends_prompt_dismissed] = true
+    session[:friends_prompt_suppressed_for_user_id] = current_user.id
   end
 
   def set_participants

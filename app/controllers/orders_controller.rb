@@ -209,9 +209,11 @@ class OrdersController < ApplicationController
   private
 
   def prepare_friends_prompt
-    return unless FriendsProgram.enabled? && !current_user.friends_prompt_opted_out?
-    return if flash[:friends_prompt_dismissed]
     return if request.headers["Purpose"] == "prefetch" || request.headers["X-Sec-Purpose"].to_s.include?("prefetch") || request.headers["Sec-Purpose"].to_s.include?("prefetch")
+
+    suppressed_for_user = session.delete(:friends_prompt_suppressed_for_user_id)
+    return if suppressed_for_user == current_user.id || flash[:friends_prompt_dismissed]
+    return unless FriendsProgram.enabled? && !current_user.friends_prompt_opted_out?
 
     @friends_prompt = true
     return unless @order.persisted?

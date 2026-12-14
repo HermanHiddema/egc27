@@ -168,7 +168,37 @@ class FriendsPromptTest < ApplicationSystemTestCase
   end
 
 
+  test "membership explanation in another tab does not reopen the prompt on browser back" do
+    visit order_path
+    click_button "Show me"
+    assert_text "Join Friends program"
+    check_form_tab_and_browser_back("Learn more about Friends (opens in a new tab)")
+  end
+
+  test "donation explanation in another tab does not reopen the prompt on browser back" do
+    visit order_path
+    find("dialog[open]").send_keys(:escape)
+    click_link "Add donation"
+    assert_text "Add donation"
+    check_form_tab_and_browser_back("Learn more about Donations (opens in a new tab)")
+  end
+
   private
+
+  def check_form_tab_and_browser_back(link_text)
+    original_window = page.current_window
+    information_window = window_opened_by { click_link link_text }
+    within_window(information_window) { assert_current_path friends_path }
+    information_window.close
+    switch_to_window(original_window)
+    page.go_back
+    assert_current_path order_path
+    assert_text "My shopping basket"
+    assert_no_selector "dialog[open]"
+    visit friends_path
+    visit order_path
+    assert_selector "dialog[open]"
+  end
 
   def hover_then_click_basket(link)
     link.hover

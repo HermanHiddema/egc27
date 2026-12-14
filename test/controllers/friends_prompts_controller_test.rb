@@ -163,6 +163,46 @@ class FriendsPromptsControllerTest < ActionDispatch::IntegrationTest
     assert_select "dialog[aria-labelledby=friends-prompt-title]", 1
   end
 
+  test "form return suppression survives unrelated requests and basket prefetch" do
+    [new_membership_order_path, new_donation_order_path].each do |form_path|
+      get form_path
+      assert_response :success
+      get friends_path
+      get friends_path
+      get order_path, headers: { "X-Sec-Purpose" => "prefetch" }
+      assert_select "dialog[aria-labelledby=friends-prompt-title]", 0
+      get order_path
+      assert_select "dialog[aria-labelledby=friends-prompt-title]", 0
+      get order_path
+      assert_select "dialog[aria-labelledby=friends-prompt-title]", 1
+    end
+  end
+
+  test "form validation errors retain suppression across unrelated requests" do
+    [
+      [create_membership_order_path, { friend_membership: { participant_id: "", tier: "bronze" } }],
+      [create_donation_order_path, { donation: { participant_id: "", amount_option: "20" } }]
+    ].each do |path, params|
+      post path, params: params
+      assert_response :unprocessable_entity
+      get friends_path
+      get order_path
+      assert_select "dialog[aria-labelledby=friends-prompt-title]", 0
+      get order_path
+      assert_select "dialog[aria-labelledby=friends-prompt-title]", 1
+    end
+  end
+
+  test "a basket visit consumes form suppression when Friends is disabled" do
+    get new_membership_order_path
+    ENV.delete("FRIENDS_ENABLED")
+    get order_path
+    assert_select "dialog[aria-labelledby=friends-prompt-title]", 0
+    ENV["FRIENDS_ENABLED"] = "true"
+    get order_path
+    assert_select "dialog[aria-labelledby=friends-prompt-title]", 1
+  end
+
   test "prefetching a Friends form does not suppress the next invitation" do
     get new_membership_order_path, headers: { "X-Sec-Purpose" => "prefetch" }
     get order_path
