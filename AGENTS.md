@@ -191,7 +191,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - When Friends is enabled, label the Admin Participant detail order section “Orders” and list Orders for the participant’s tickets, donations, and Friends memberships, linking each product label to its details.
 - Before User or Admin checkout, compare the displayed Friends membership benefits versions with the current versions and ask for review if they differ.
 - Link benefits-change messages and basket membership labels to membership details showing the applicable benefits; draft details return to the originating basket.
-- In shopping baskets, keep all add-product actions together and visible at the top while scrolling, and show participant tickets, hostel bookings, Donations, then Friends memberships as sections in one white block.
+- In shopping baskets, keep all add-product actions together and visible at the top while scrolling; show only populated User product sections in one white block, ordered as participant tickets, hostel bookings, Donations, then Friends memberships.
 - When Friends is enabled, the empty basket message should read “Add a participant ticket, hostel booking, or other product to get started”.
 - In User submitted Orders and Admin Order details, link Friends membership labels to membership details and participant names to participant details. Separate Friends and Donations on participant details with a line above Donations.
 - In the Admin Orders overview, keep the Products column free of links and label Friends products “Donation” and “<tier> membership”.
@@ -214,3 +214,6 @@ When the user expresses a new coding/UI/process preference in chat:
 - Explain both basket emptying actions with “Empty your shopping basket? Participants will stay registered and can be paid for in a future order.”
 - In draft deletion confirmations, mention provisional tickets and other products; describe basket contents as participant tickets and other products.
 - Style the User empty-basket confirmation like the Admin basket confirmations.
+- Show the empty User basket message inside the product block instead of below it.
+- Show the selected Friends tier's current benefits beneath the tier selector and above the visibility checkboxes.
+- Clearly separate product-type sections in the User basket; use subtler separators between products of the same type.

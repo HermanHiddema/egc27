@@ -34,6 +34,61 @@ class FriendsFormsTest < ApplicationSystemTestCase
     assert_text "After production deadlines, physical or printed materials can not be changed to reflect changes here"
   end
 
+  test "tier selection updates the benefits shown on the membership form" do
+    visit new_membership_order_path
+    within "[data-membership-benefits-target=preview]" do
+      assert_text "Bronze benefits"
+      assert_text "2 × Welcome drink and Bossche Bol"
+      assert_no_text "Gold benefits"
+    end
+
+    find("label", text: "Gold").click
+    within "[data-membership-benefits-target=preview]" do
+      assert_text "Gold benefits"
+      assert_text "1 × Private session with a pro playing or analysing (60 minutes)"
+      assert_no_text "Bronze benefits"
+    end
+
+    find("label", text: "Silver").click
+    within "[data-membership-benefits-target=preview]" do
+      assert_text "Silver benefits"
+      assert_text "1 × Delicious BBQ (meat or veggie)"
+      assert_no_text "Gold benefits"
+    end
+  end
+
+  test "user basket has prominent separators between product types" do
+    previous_flag = ENV["FRIENDS_ENABLED"]
+    ENV["FRIENDS_ENABLED"] = "true"
+    user = users(:admin)
+    first = participants(:one).dup
+    first.uuid = SecureRandom.uuid
+    first.egd_pin = nil
+    first.user = user
+    first.email = user.email
+    first.save!
+    second = first.dup
+    second.uuid = SecureRandom.uuid
+    second.save!
+    order = first.draft_ticket.order
+    user.hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 26), double_rooms: 1)
+    FriendsPurchaseService.add_donation!(order: order, participant: first, amount_cents: 2_000, actor: user)
+    FriendsPurchaseService.add_membership!(order: order, participant: first, tier: "bronze", actor: user)
+    visit order_path
+    find("dialog[open]").send_keys(:escape)
+    sections = all("[data-basket-product-sections] > section, [data-friends-basket-sections] > section")
+    assert_equal ["Participant tickets", "Hostel bookings", "Donations", "Friends memberships"], sections.map { |section| section.find("h2").text }
+    borders = sections.map { |section| section.evaluate_script("getComputedStyle(this).borderTopWidth") }
+    # The Friends wrapper supplies the separator before its first section.
+    assert_equal ["0px", "1px", "0px", "1px"], borders
+    assert_equal "1px", find("[data-friends-basket-sections]").evaluate_script("getComputedStyle(this).borderTopWidth")
+    item_border = sections.first.find("li", match: :first).evaluate_script("getComputedStyle(this).borderBottomColor")
+    section_border = sections[1].evaluate_script("getComputedStyle(this).borderTopColor")
+    assert_not_equal section_border, item_border
+  ensure
+    previous_flag ? ENV["FRIENDS_ENABLED"] = previous_flag : ENV.delete("FRIENDS_ENABLED")
+  end
+
   test "basket groups product actions above vertically ordered sections" do
     page.current_window.resize_to(1400, 1000)
     visit new_admin_order_path
@@ -69,6 +124,4 @@ class FriendsFormsTest < ApplicationSystemTestCase
   ensure
     page.current_window.resize_to(1400, 1400)
   end
-
-
 end

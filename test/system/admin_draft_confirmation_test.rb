@@ -57,7 +57,7 @@ class AdminDraftConfirmationTest < ApplicationSystemTestCase
       check "Don't show this message again"
       click_button "OK"
     end
-    assert_text "draft Order"
+    assert_text "Draft Order deleted."
     assert_not Order.exists?(@order.id)
     next_order = users(:admin).orders.create!(status: "draft")
     visit admin_orders_path
@@ -66,9 +66,8 @@ class AdminDraftConfirmationTest < ApplicationSystemTestCase
       click_button "Delete draft Order"
     end
     assert_no_selector "#basket-confirmation-dialog[open]"
-    assert_text "draft Order"
+    assert_text "Draft Order deleted."
     assert_not Order.exists?(next_order.id)
     page.execute_script("localStorage.removeItem('admin-draft-confirmation:delete')")
   end
-
 end

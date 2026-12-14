@@ -137,7 +137,8 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
       assert_select "input[name=?][value=?][checked]", "friend_membership[tier]", tier, count: 1
     end
     get new_membership_order_path(tier: "invalid")
-    assert_select "input[name=?][checked]", "friend_membership[tier]", count: 0
+    assert_select "input[name=?][value=?][checked]", "friend_membership[tier]", "bronze", count: 1
+    assert_select "input[name=?][checked]", "friend_membership[tier]", count: 1
   end
 
   test "who is here contains sponsors and the flag controlled Friends link" do

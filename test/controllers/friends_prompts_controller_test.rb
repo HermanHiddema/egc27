@@ -32,8 +32,53 @@ class FriendsPromptsControllerTest < ActionDispatch::IntegrationTest
       assert_select "a", text: "Add donation"
       assert_select "a", text: "Join Friends"
     end
-    assert_equal ["Participant tickets", "Hostel bookings", "Donations", "Friends memberships"], css_select("[data-basket-product-sections] h2").map(&:text)
+    assert_empty css_select("[data-basket-product-sections] h2")
+    assert_select "[data-basket-product-sections] p", text: "Your shopping basket is empty."
+    assert_select "[data-basket-product-sections] p", text: "Add a participant ticket, hostel booking, or other product to get started"
     assert_select "button[disabled]", text: "Pay now"
+  end
+
+  test "user basket shows only populated product sections" do
+    participant = participants(:one).dup
+    participant.uuid = SecureRandom.uuid
+    participant.egd_pin = nil
+    participant.save!
+    get order_path
+    assert_equal ["Participant tickets"], css_select("[data-basket-product-sections] h2").map(&:text)
+    assert_select "[data-basket-product-sections]", text: /Your shopping basket is empty/, count: 0
+
+    @user.hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 26), double_rooms: 1)
+    get order_path
+    assert_equal ["Participant tickets", "Hostel bookings"], css_select("[data-basket-product-sections] h2").map(&:text)
+
+    post create_donation_order_path, params: { donation: { participant_id: participant.uuid, amount_option: "20" } }
+    get order_path
+    assert_equal ["Participant tickets", "Hostel bookings", "Donations"], css_select("[data-basket-product-sections] h2").map(&:text)
+
+    post create_membership_order_path, params: { friend_membership: { participant_id: participant.uuid, tier: "bronze" } }
+    get order_path
+    assert_equal ["Participant tickets", "Hostel bookings", "Donations", "Friends memberships"], css_select("[data-basket-product-sections] h2").map(&:text)
+
+    ENV.delete("FRIENDS_ENABLED")
+    get order_path
+    assert_equal ["Participant tickets", "Hostel bookings", "Donations", "Friends memberships"], css_select("[data-basket-product-sections] h2").map(&:text)
+    assert_select "[data-basket-add-actions] a", text: "Add donation", count: 0
+  end
+
+  test "donation only basket does not show other product sections" do
+    post create_donation_order_path, params: { donation: { participant_id: participants(:one).uuid, amount_option: "20" } }
+    get order_path
+    assert_equal ["Donations"], css_select("[data-basket-product-sections] h2").map(&:text)
+    assert_select "[data-basket-product-sections]", text: /Your shopping basket is empty/, count: 0
+  end
+
+  test "empty basket message appears once inside the product block even when Friends is disabled" do
+    ENV.delete("FRIENDS_ENABLED")
+    get order_path
+    assert_select "[data-basket-product-sections] h2", count: 0
+    assert_select "[data-basket-product-sections] p", text: "Your shopping basket is empty.", count: 1
+    assert_select "[data-basket-product-sections] p", text: "Add a participant ticket, hostel booking, or other product to get started", count: 1
+    assert_select "p", text: "Your shopping basket is empty.", count: 1
   end
 
   test "dismissal suppresses only the immediate redirect" do

@@ -16,13 +16,20 @@
       <% end %>
     <% end %>
   </div>
-  <div class="divide-y divide-gray-200" data-basket-product-sections>
-<section class="pb-5">
+  <div data-basket-product-sections>
+    <% if !admin && @products.empty? %>
+      <div class="py-5">
+        <p class="font-semibold">Your shopping basket is empty.</p>
+        <p class="mt-1">Add a participant ticket, hostel booking, or other product to get started</p>
+      </div>
+    <% end %>
+<% if admin || ticket_products.any? %>
+<section class="border-t border-gray-300 first:border-t-0 pb-5">
   <div class="flex justify-between items-center gap-3 mb-4">
     <h2 class="text-xl font-semibold text-brand-blue-900">Participant tickets</h2>
   </div>
   <% if ticket_products.any? %>
-    <ul class="divide-y divide-gray-200">
+    <ul class="divide-y divide-gray-100">
       <% ticket_products.each do |product| %>
         <% ticket = product.productable %>
         <% participant = ticket.participant %>
@@ -52,14 +59,15 @@
     <p class="text-neutral-600">No participant tickets in your basket.</p>
   <% end %>
 </section>
+<% end %>
 
-
-<section class="py-5">
+<% if admin || hostel_products.any? %>
+<section class="border-t border-gray-300 first:border-t-0 py-5">
   <div class="flex justify-between items-center gap-3 mb-4">
     <h2 class="text-xl font-semibold text-brand-blue-900">Hostel bookings</h2>
   </div>
   <% if hostel_products.any? %>
-    <ul class="divide-y divide-gray-200">
+    <ul class="divide-y divide-gray-100">
       <% hostel_products.each do |product| %>
         <% booking = product.productable %>
         <li class="py-4 flex flex-wrap items-center justify-between gap-4">
@@ -85,6 +93,7 @@
     <p class="text-neutral-600">No hostel bookings in your basket.</p>
   <% end %>
 </section>
+<% end %>
 
 <%= render "orders/friends_basket_products", order: @order, admin: admin, donation_products: donation_products, membership_products: membership_products %>
   </div>

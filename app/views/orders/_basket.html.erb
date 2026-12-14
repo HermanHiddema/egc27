@@ -15,7 +15,7 @@
   <div class="grid grid-cols-1 lg:grid-cols-[1fr_20rem] gap-8 items-start" data-basket-content>
     <div class="space-y-8">
       <%= render "orders/basket_products", admin: admin %>
-      <% if @products.empty? %>
+      <% if admin && @products.empty? %>
         <div class="rounded-lg border border-brand-yellow-300 bg-brand-yellow-50 p-5 text-brand-yellow-950">
           <p class="font-semibold">Your shopping basket is empty.</p>
           <p class="mt-1"><%= FriendsProgram.enabled? ? "Add a participant ticket, hostel booking, or other product to get started" : "Add a participant ticket or book hostel accommodation to get started." %></p>
