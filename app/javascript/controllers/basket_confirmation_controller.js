@@ -4,7 +4,8 @@ export default class extends Controller {
   static values = { kind: String }
 
   connect() {
-    this.message = this.element.dataset.turboConfirm
+    this.message = this.element.dataset.basketConfirmationMessage || this.element.dataset.turboConfirm
+    this.element.dataset.basketConfirmationMessage = this.message
     delete this.element.dataset.turboConfirm
   }
 
