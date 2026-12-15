@@ -18,7 +18,7 @@ class OrderRepricingService
     @order.with_lock do
       return @order if @order.closed?
       return @order if @order.payments.where(reconciliation_required: true).exists?
-      return @order if active_mollie_attempt?
+      return @order if @order.payments.pending_or_open.exists?
 
       @order.products.includes(:productable).each do |product|
         case product.productable
