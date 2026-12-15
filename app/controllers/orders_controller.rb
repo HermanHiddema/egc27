@@ -212,7 +212,9 @@ class OrdersController < ApplicationController
     return if request.headers["Purpose"] == "prefetch" || request.headers["X-Sec-Purpose"].to_s.include?("prefetch") || request.headers["Sec-Purpose"].to_s.include?("prefetch")
 
     suppressed_for_user = session.delete(:friends_prompt_suppressed_for_user_id)
+    direct_form_return_for_user = session.delete(:friends_prompt_direct_form_return_for_user_id)
     return if suppressed_for_user == current_user.id || flash[:friends_prompt_dismissed]
+    return if direct_form_return_for_user == current_user.id && returning_directly_from_friends_form?
     return unless FriendsProgram.enabled? && !current_user.friends_prompt_opted_out?
 
     @friends_prompt = true
@@ -223,6 +225,17 @@ class OrdersController < ApplicationController
       FriendsProgram::TIERS.keys.any? { |tier| FriendMembership.new(participant: participant, tier: tier).purchase_error.nil? }
     end
     @friends_prompt_participant = eligible.first if eligible.one?
+  end
+
+  def returning_directly_from_friends_form?
+    return false if request.referer.blank?
+
+    referrer = URI.parse(request.referer)
+    return false unless referrer.host == request.host && referrer.port == request.port && referrer.scheme == request.protocol.delete_suffix("://")
+
+    [new_membership_order_path, new_donation_order_path, create_membership_order_path, create_donation_order_path].include?(referrer.path)
+  rescue URI::InvalidURIError
+    false
   end
 
   def draft_benefits_versions

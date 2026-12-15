@@ -95,6 +95,44 @@ class FriendsPromptTest < ApplicationSystemTestCase
     visit order_path
     assert_selector "dialog[open]"
   end
+
+  test "Friends page forms suppress a direct basket visit but not a later visit after cancel" do
+    ["Join Friends", "Donate"].each do |link_text|
+      visit friends_path
+      click_link link_text, exact_text: true
+      assert_selector "h1", text: (link_text == "Donate" ? "Add donation" : "Join Friends program")
+      find("a[title='My shopping basket']", visible: true).click
+      assert_current_path order_path
+      assert_no_selector "dialog[open]"
+
+      visit friends_path
+      click_link link_text, exact_text: true
+      assert_selector "h1", text: (link_text == "Donate" ? "Add donation" : "Join Friends program")
+      click_link "Cancel"
+      assert_current_path friends_path
+      find("a[title='My shopping basket']", visible: true).click
+      assert_selector "dialog[open]"
+    end
+  end
+
+  test "browser history restores each Friends form without reopening the invitation" do
+    ["Join Friends", "Add donation"].each do |link_text|
+      visit order_path
+      find("dialog[open]").send_keys(:escape)
+      click_link link_text, exact_text: true
+      click_link "Cancel"
+      assert_current_path order_path
+      assert_no_selector "dialog[open]"
+      page.go_back
+      assert_link "Cancel"
+      page.go_back
+      assert_current_path order_path
+      assert_no_selector "dialog[open]"
+      visit friends_path
+      visit order_path
+      assert_selector "dialog[open]"
+    end
+  end
   test "adding a Bronze membership returns to the basket without reopening the prompt" do
     visit order_path
     click_button "Show me"

@@ -209,6 +209,23 @@ class FriendsPromptsControllerTest < ActionDispatch::IntegrationTest
     assert_select "dialog[aria-labelledby=friends-prompt-title]", 1
   end
 
+  test "forms opened from Friends suppress only a direct basket return" do
+    [new_membership_order_path(from: "friends"), new_donation_order_path(from: "friends")].each do |form_path|
+      get form_path
+      assert_select "meta[name=turbo-cache-control][content=no-cache]"
+      assert_select "a[href=?]", friends_path, text: "Cancel"
+      get order_path, headers: { "HTTP_REFERER" => "http://www.example.com#{form_path}" }
+      assert_select "dialog[aria-labelledby=friends-prompt-title]", 0
+      get order_path
+      assert_select "dialog[aria-labelledby=friends-prompt-title]", 1
+
+      get form_path
+      get friends_path
+      get order_path, headers: { "HTTP_REFERER" => "http://www.example.com#{friends_path}" }
+      assert_select "dialog[aria-labelledby=friends-prompt-title]", 1
+    end
+  end
+
   test "removing a ticket suppresses the prompt for the immediate return" do
     participant = participants(:one).dup
     participant.uuid = SecureRandom.uuid

@@ -1,4 +1,5 @@
 <% admin = controller_path.start_with?("admin/") %>
+<% content_for :head do %><meta name="turbo-cache-control" content="no-cache"><% end %>
 <% values = @form_values || {} %>
 <div class="container-wide py-8 max-w-3xl">
   <h1 class="text-3xl font-bold mb-4">Join Friends program</h1>

@@ -65,10 +65,14 @@ class FriendsProductsController < ApplicationController
   private
 
   def suppress_prompt_on_return
-    return if controller_path.start_with?("admin/") || @return_to_friends
+    return if controller_path.start_with?("admin/")
     return if request.headers["Purpose"] == "prefetch" || request.headers["X-Sec-Purpose"].to_s.include?("prefetch") || request.headers["Sec-Purpose"].to_s.include?("prefetch")
 
-    session[:friends_prompt_suppressed_for_user_id] = current_user.id
+    if @return_to_friends
+      session[:friends_prompt_direct_form_return_for_user_id] = current_user.id
+    else
+      session[:friends_prompt_suppressed_for_user_id] = current_user.id
+    end
   end
 
   def set_participants
