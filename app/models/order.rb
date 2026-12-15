@@ -180,6 +180,7 @@ class Order < ApplicationRecord
   def finalize_payment!(payment)
     raise ActiveRecord::RecordNotSaved, "Payment does not belong to this Order." unless payment.order_id == id
     raise ActiveRecord::RecordNotSaved, "Only a successful Payment can finalize an Order." unless payment.persisted? && payment.paid?
+    raise Payment::ReconciliationRequired, "This Order has a Payment requiring reviewed reconciliation." if payments.where(reconciliation_required: true).exists?
     raise Payment::ReconciliationRequired, "Canceled Orders cannot be paid." if cancelled?
     raise Payment::ReconciliationRequired, "Another Payment has already succeeded." if payments.completed.where.not(id: payment.id).exists?
     if payments.pending_or_open.where.not(id: payment.id).exists?
