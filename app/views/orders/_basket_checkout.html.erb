@@ -7,7 +7,7 @@
     <p class="mt-4 text-sm text-amber-800">Your payment needs review. Please contact the organizers before making changes.</p>
   <% elsif @order.payment_action == :resume && @order.primary_payment&.mollie_payment_id.present? %>
     <p class="mt-4 text-sm text-amber-800">Your payment is open. Continue to Mollie to complete it.</p>
-    <%= button_to "Continue payment on Mollie", submit_order_path, method: :post, class: "w-full btn-primary mt-5" %>
+    <%= button_to "Continue payment on Mollie", submit_order_path, method: :post, class: "w-full btn-primary mt-5", form: { data: { turbo: false } } %>
   <% elsif @order.payment_action == :resume %>
     <% if Rails.env.development? %>
       <p class="mt-4 text-sm text-amber-800">No Mollie checkout link is available. If this payment was simulated, use the Admin payment controls to change its status. Otherwise, contact the organizers before trying again.</p>
