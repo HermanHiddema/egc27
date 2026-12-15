@@ -8,6 +8,7 @@
 #  amount_refunded_cents     :integer          default(0)
 #  confirmation_sent         :boolean          default(FALSE), not null
 #  description               :string           not null
+#  order_snapshot            :jsonb
 #  payment_date              :date
 #  payment_method            :string
 #  provider                  :string           default("mollie"), not null
@@ -76,6 +77,7 @@ class Payment < ApplicationRecord
   validates :payment_date, presence: true, if: :manual?
   validates :payment_date, comparison: { less_than_or_equal_to: -> { Date.current }, message: "cannot be in the future" }, allow_nil: true, if: :manual?
   validate :paid_status_is_final, on: :update
+  validate :order_snapshot_is_immutable, on: :update
 
   scope :completed, -> { where(status: "paid") }
   # NULL denotes a legacy reversal whose amount is unknown.
@@ -92,6 +94,7 @@ class Payment < ApplicationRecord
   before_save :set_mollie_payment_date, if: :needs_mollie_payment_date?
   around_save :with_order_lock
   before_create :prevent_creation_on_closed_order
+  before_create :capture_order_snapshot
   before_update :prevent_reopening_paid_payment
   after_commit :reprice_order_after_terminal_attempt, on: :update
 
@@ -334,6 +337,18 @@ class Payment < ApplicationRecord
   end
 
   private
+
+  def capture_order_snapshot
+    self.order_snapshot = PaymentOrderSnapshot.capture(order)
+    return if order_snapshot.fetch("products").sum { |product| product.fetch("price_cents") } == amount_cents
+
+    errors.add(:amount_cents, "must equal the full order amount")
+    throw :abort
+  end
+
+  def order_snapshot_is_immutable
+    errors.add(:order_snapshot, "cannot be changed") if will_save_change_to_order_snapshot?
+  end
 
   def friends_purchase_eligible
     error = order&.friends_purchase_error

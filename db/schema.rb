@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_11_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -303,6 +303,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_120000) do
     t.string "description", null: false
     t.string "mollie_payment_id"
     t.bigint "order_id", null: false
+    t.jsonb "order_snapshot"
     t.date "payment_date"
     t.string "payment_method"
     t.string "provider", default: "mollie", null: false

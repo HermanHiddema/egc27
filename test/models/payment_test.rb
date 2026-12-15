@@ -11,6 +11,7 @@ require "ostruct"
 #  amount_refunded_cents     :integer          default(0)
 #  confirmation_sent         :boolean          default(FALSE), not null
 #  description               :string           not null
+#  order_snapshot            :jsonb
 #  payment_date              :date
 #  payment_method            :string
 #  provider                  :string           default("mollie"), not null
@@ -38,6 +39,26 @@ require "ostruct"
 class PaymentTest < ActiveSupport::TestCase
   include ActionMailer::TestHelper
   include ActiveSupport::Testing::TimeHelpers
+
+  test "payment captures immutable product and pricing details at creation" do
+    order = orders(:three)
+    product = order.products.first
+    participant = product.productable.participant
+    payment = order.payments.create!(amount_cents: order.total_cents, description: "Attempt")
+
+    snapshot = payment.reload.order_snapshot
+    assert_equal "EUR", snapshot.fetch("currency")
+    assert_equal [{ "id" => product.id, "type" => "ParticipantTicket", "item_id" => product.productable_id,
+      "price_cents" => product.price_cents, "details" => {
+        "participant_id" => participant.id, "attendance" => participant.attributes.slice("first_week", "second_week", "weekend", "age_group")
+      } }], snapshot.fetch("products")
+
+    product.update_column(:price_cents, product.price_cents + 100)
+    assert_equal snapshot, payment.reload.order_snapshot
+    payment.order_snapshot = { "products" => [] }
+    assert_not payment.save
+    assert_includes payment.errors[:order_snapshot], "cannot be changed"
+  end
 
   test "valid payment with required attributes" do
     payment = Payment.new(
