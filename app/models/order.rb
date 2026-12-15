@@ -49,7 +49,13 @@ class Order < ApplicationRecord
   end
 
   def editable?
-    draft? && !cancelled? && !payments.where(reconciliation_required: true).exists? && !payments.pending_or_open.exists? && !payments.completed.exists?
+    return false unless draft? && !cancelled?
+
+    if association(:payments).loaded?
+      payments.none? { |payment| payment.reconciliation_required? || payment.paid? || payment.status.in?(%w[open pending authorized]) }
+    else
+      !payments.where(reconciliation_required: true).exists? && !payments.pending_or_open.exists? && !payments.completed.exists?
+    end
   end
 
   def edit_restriction_message

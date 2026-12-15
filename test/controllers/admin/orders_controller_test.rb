@@ -1,6 +1,22 @@
 require "test_helper"
 
 class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
+  test "draft order list uses preloaded payments for delete actions" do
+    drafts = [users(:one), users(:two)].map { |user| user.orders.create!(status: "draft") }
+    sign_in users(:admin)
+    payment_queries = []
+    callback = ->(_name, _start, _finish, _id, payload) do
+      sql = payload[:sql].to_s
+      payment_queries << sql if sql.match?(/SELECT .* FROM "payments".*"payments"\."order_id"\s*=/i)
+    end
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { get admin_orders_path }
+
+    assert_response :success
+    drafts.each { |draft| assert_select "form[action=?]", discard_admin_order_path(draft) }
+    assert_empty payment_queries
+  end
+
   test "admin selection and addition allow refunded tickets but exclude valid tickets" do
     participant = participants(:two)
     draft = users(:two).orders.create!(status: "draft")

@@ -3,6 +3,59 @@ require "test_helper"
 class OrderPricingConcurrencyTest < ActiveSupport::TestCase
   self.use_transactional_tests = false
 
+  test "membership purchase waits for the order before locking the participant" do
+    previous_friends_enabled = ENV["FRIENDS_ENABLED"]
+    ENV["FRIENDS_ENABLED"] = "true"
+    participant = participants(:three).dup
+    participant.uuid = SecureRandom.uuid
+    participant.egd_pin = nil
+    participant.save!
+    order_id = participant.order.id
+    locked = Queue.new
+    release = Queue.new
+    attempted = Queue.new
+
+    holder = Thread.new do
+      ActiveRecord::Base.connection_pool.with_connection do
+        Order.find(order_id).with_lock do
+          locked << true
+          release.pop
+        end
+      end
+    end
+    locked.pop
+
+    purchase = Thread.new do
+      ActiveRecord::Base.connection_pool.with_connection do
+        buyer = Participant.find(participant.id)
+        order = Order.find(order_id)
+        attempted << ActiveRecord::Base.connection.select_value("SELECT pg_backend_pid()")
+        FriendsPurchaseService.add_membership!(order: order, participant: buyer, tier: "bronze", actor: buyer.user)
+      end
+    end
+    wait_for_lock_wait(attempted.pop)
+    Participant.transaction { Participant.lock("FOR UPDATE NOWAIT").find(participant.id) }
+    release << true
+    holder.value
+    purchase.value
+    assert FriendMembership.joins(:product).exists?(participant_id: participant.id, products: { order_id: order_id })
+  ensure
+    release << true if holder&.alive?
+    holder&.join
+    purchase&.join
+    if participant&.persisted?
+      membership_ids = FriendMembership.where(participant_id: participant.id).pluck(:id)
+      Product.where(productable_type: "FriendMembership", productable_id: membership_ids).delete_all
+      FriendMembership.where(id: membership_ids).delete_all
+      ticket_ids = ParticipantTicket.where(participant_id: participant.id).pluck(:id)
+      Product.where(productable_type: "ParticipantTicket", productable_id: ticket_ids).delete_all
+      ParticipantTicket.where(id: ticket_ids).delete_all
+      Order.where(id: order_id).delete_all if order_id
+      participant.delete
+    end
+    ENV["FRIENDS_ENABLED"] = previous_friends_enabled
+  end
+
   test "concurrent checkout attempts create at most one active payment" do
     participant = participants(:three).dup
     participant.uuid = SecureRandom.uuid
