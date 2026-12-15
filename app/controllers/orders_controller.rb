@@ -329,6 +329,9 @@ class OrdersController < ApplicationController
         end
       end
       redirect_to checkout_url, allow_other_host: true
+    rescue Mollie::Exception
+      destination = @order.draft? ? order_path : submitted_order_path(@order)
+      redirect_to destination, alert: "Payment could not be confirmed. Your basket is locked while the payment is checked; please contact the organizers."
     end
   end
 
