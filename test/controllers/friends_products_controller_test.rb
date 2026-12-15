@@ -20,13 +20,38 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "membership form defaults to Bronze and preserves explicitly selected tiers" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    get new_membership_order_path
+    assert_select "input[name='friend_membership[tier]'][value=bronze][checked]"
+    get new_membership_order_path(tier: "gold", from: "friends")
+    assert_select "input[name='friend_membership[tier]'][value=gold][checked]"
+    post create_membership_order_path, params: { friend_membership: { participant_id: "", tier: "silver" } }
+    assert_response :unprocessable_entity
+    assert_select "input[name='friend_membership[tier]'][value=silver][checked]"
+  end
+
+
+  test "membership preview uses current tier benefits and preserves a selected tier after errors" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    get new_membership_order_path(tier: "gold")
+    assert_select "input[name='friend_membership[tier]'][value=gold][checked]"
+    assert_select "[data-membership-benefits-target=panel][data-tier=gold] li", text: "1 × Private session with a pro playing or analysing (60 minutes)"
+    assert_select "[data-membership-benefits-target=panel][data-tier=bronze] li", text: "2 × Welcome drink and Bossche Bol"
+    post create_membership_order_path, params: { friend_membership: { participant_id: "", tier: "silver" } }
+    assert_response :unprocessable_entity
+    assert_select "input[name='friend_membership[tier]'][value=silver][checked]"
+    assert_select "[data-membership-benefits-target=panel][data-tier=silver] li", text: "1 × Delicious BBQ (meat or veggie)"
+  end
   test "Friends form cancel links return to the user's basket" do
     ENV["FRIENDS_ENABLED"] = "true"
     sign_in users(:one)
     [new_donation_order_path, new_membership_order_path].each do |path|
       get path
       assert_response :success
-      assert_select "a[href=?]", order_path, text: "Cancel"
+      assert_select "a[href=?]", order_path(from_friends_form: 1), text: "Cancel"
     end
   end
 

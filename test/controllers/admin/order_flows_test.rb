@@ -159,7 +159,8 @@ class Admin::OrderFlowsTest < ActionDispatch::IntegrationTest
     assert_equal participant, order.products.sole.productable.participant
     follow_redirect!
     assert_response :success
-    assert_select "h1", text: "Shopping Basket for Order #{order.id}"
+    assert_select "h1", text: "Create order (Admin)"
+    assert_select "p", text: "Order ##{order.id}"
     assert_select "input[name='order[user_id]'][value='#{participant.user_id}']"
     assert_select "a", text: "#{participant.first_name} #{participant.last_name}"
   end

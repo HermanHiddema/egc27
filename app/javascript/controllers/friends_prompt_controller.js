@@ -4,6 +4,8 @@ export default class extends Controller {
   static targets = ["dialog"]
 
   connect() {
+    if (document.documentElement.dataset.basketReload === "true") return
+
     this.previousFocus = document.activeElement
     this.dialogTarget.showModal()
   }

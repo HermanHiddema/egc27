@@ -6,6 +6,11 @@ class OrdersController < ApplicationController
   before_action :set_submitted_order, only: [:show_submitted, :pay_submitted]
 
   def show
+    if params[:from_friends_form] == "1"
+      flash[:friends_prompt_dismissed] = true
+      return redirect_to order_path, status: :see_other
+    end
+
     @requires_confirmation = ticket_products? && !current_user.confirmed?
     old_benefits_versions = draft_benefits_versions
     OrderRepricingService.call(order: @order, date: Date.current) if @order.persisted? && !@requires_confirmation
@@ -14,7 +19,7 @@ class OrdersController < ApplicationController
       flash.now[:friends_benefits_changed] = "notice"
     end
     @products = @order.products.includes(:productable)
-    prepare_friends_prompt unless @requires_confirmation || request.headers["Purpose"] == "prefetch" || request.headers["X-Sec-Purpose"].to_s.include?("prefetch") || request.headers["Sec-Purpose"].to_s.include?("prefetch")
+    prepare_friends_prompt
     @show_simulation_controls = mollie_simulation_enabled? && !@order.closed? && !@requires_confirmation
   end
 
@@ -24,6 +29,7 @@ class OrdersController < ApplicationController
       participant = current_user.participants.find_by(uuid: params[:participant_id])
       redirect_to new_membership_order_path(participant_id: participant&.uuid), status: :see_other
     else
+      flash[:friends_prompt_dismissed] = true
       redirect_to order_path, status: :see_other
     end
   end
@@ -85,8 +91,7 @@ class OrdersController < ApplicationController
     end
     Order.transaction do
       @order = current_user.draft_order!
-      ticket = @order.add_participant_ticket!(participant)
-      ticket.update!(friends_prompt_pending: true) if FriendsProgram.enabled? && !current_user.admin? && !current_user.friends_prompt_opted_out?
+      @order.add_participant_ticket!(participant)
     end
     redirect_to order_path, notice: "Ticket added to your shopping basket."
   rescue ActiveRecord::RecordNotSaved, ActiveRecord::RecordInvalid => e
@@ -123,6 +128,7 @@ class OrdersController < ApplicationController
 
   def remove_product
     @order.remove_basket_product!(params[:product_id])
+    flash[:friends_prompt_dismissed] = true
     redirect_to order_path, notice: "Item removed from your shopping basket."
   rescue ActiveRecord::RecordNotDestroyed, ActiveRecord::RecordNotSaved => e
     redirect_to order_path, alert: e.message
@@ -130,6 +136,7 @@ class OrdersController < ApplicationController
 
   def empty
     @order.empty_basket!
+    flash[:friends_prompt_dismissed] = true
     redirect_to order_path, notice: "Your shopping basket is empty."
   rescue ActiveRecord::RecordNotDestroyed, ActiveRecord::RecordNotSaved => e
     redirect_to order_path, alert: e.message
@@ -202,21 +209,33 @@ class OrdersController < ApplicationController
   private
 
   def prepare_friends_prompt
+    return if request.headers["Purpose"] == "prefetch" || request.headers["X-Sec-Purpose"].to_s.include?("prefetch") || request.headers["Sec-Purpose"].to_s.include?("prefetch")
+
+    suppressed_for_user = session.delete(:friends_prompt_suppressed_for_user_id)
+    direct_form_return_for_user = session.delete(:friends_prompt_direct_form_return_for_user_id)
+    return if suppressed_for_user == current_user.id || flash[:friends_prompt_dismissed]
+    return if direct_form_return_for_user == current_user.id && returning_directly_from_friends_form?
+    return unless FriendsProgram.enabled? && !current_user.friends_prompt_opted_out?
+
+    @friends_prompt = true
     return unless @order.persisted?
 
-    current_user.with_lock do
-      tickets = ParticipantTicket.joins(:product).where(products: { order_id: @order.id }, friends_prompt_pending: true).includes(:participant).to_a
-      return if tickets.empty?
-
-      ParticipantTicket.where(id: tickets.map(&:id)).update_all(friends_prompt_pending: false)
-      return unless FriendsProgram.enabled? && !current_user.admin? && !current_user.friends_prompt_opted_out?
-
-      eligible = tickets.map(&:participant).uniq.select do |participant|
-        FriendsProgram::TIERS.keys.any? { |tier| FriendMembership.new(participant: participant, tier: tier).purchase_error.nil? }
-      end
-      @friends_prompt = true if eligible.any?
-      @friends_prompt_participant = eligible.first if eligible.one?
+    participants = Participant.joins(participant_tickets: :product).where(products: { order_id: @order.id }).distinct.to_a
+    eligible = participants.select do |participant|
+      FriendsProgram::TIERS.keys.any? { |tier| FriendMembership.new(participant: participant, tier: tier).purchase_error.nil? }
     end
+    @friends_prompt_participant = eligible.first if eligible.one?
+  end
+
+  def returning_directly_from_friends_form?
+    return false if request.referer.blank?
+
+    referrer = URI.parse(request.referer)
+    return false unless referrer.host == request.host && referrer.port == request.port && referrer.scheme == request.protocol.delete_suffix("://")
+
+    [new_membership_order_path, new_donation_order_path, create_membership_order_path, create_donation_order_path].include?(referrer.path)
+  rescue URI::InvalidURIError
+    false
   end
 
   def draft_benefits_versions

@@ -1,6 +1,7 @@
 <% if @order.submitted? %>
   <%= render "submitted_order" %>
 <% else %>
+  <% content_for :head do %><meta name="turbo-cache-control" content="no-cache"><% end %>
   <%= render "orders/basket" %>
   <%= render "orders/friends_prompt" if @friends_prompt %>
 <% end %>

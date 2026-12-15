@@ -28,10 +28,18 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :success
-    assert_select "h1", "Shopping basket"
+    assert_select "h1", "My shopping basket"
+    assert_select "p", text: "Review your participant tickets and other products before checkout"
     assert_select "a", text: "Add participant ticket"
     assert_select "a", text: "Add hostel booking"
-    assert_select "button[disabled]", text: "Book with commitment to pay"
+    assert_select "button[disabled]", text: "Pay now"
+  end
+
+  test "empty basket confirmation explains that participants stay registered" do
+    sign_in users(:one)
+    create_player_for(users(:one))
+    get order_path
+    assert_select "form[action=?][data-turbo-confirm=?] button", empty_order_path, "Empty your shopping basket? Participants will stay registered and can be paid for in a future order.", text: "Empty shopping basket"
   end
 
   test "prefetching the basket and opening participant selection do not create a draft" do
@@ -103,7 +111,7 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
 
     get order_path
     assert_select "div.lg\\:hidden [data-controller='search-toggle'] > a[aria-label='Shopping basket'] + button[aria-label='Search']"
-    assert_select "div.lg\\:hidden [data-controller='search-toggle'] > a[title='Shopping basket'] span", count: 0
+    assert_select "div.lg\\:hidden [data-controller='search-toggle'] > a[title='My shopping basket'] span", count: 0
 
     create_player_for(users(:one))
     get order_path

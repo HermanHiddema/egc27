@@ -56,6 +56,7 @@ class HostelBookingsController < ApplicationController
 
       @hostel_booking.destroy!
     end
+    flash[:friends_prompt_dismissed] = true
     redirect_to order_path, notice: "Hostel booking removed from your shopping basket."
   rescue ActiveRecord::RecordNotDestroyed => e
     redirect_to order_path, alert: e.message

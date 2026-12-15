@@ -1,12 +1,13 @@
 <% admin = local_assigns.fetch(:admin, false) %>
-<% basket_title = admin && @order.persisted? ? "Shopping Basket for Order #{@order.id}" : "Shopping basket" %>
+<% basket_title = admin ? "Create order (Admin)" : "My shopping basket" %>
 <% membership_versions = @products.filter_map { |product| product.productable if product.productable.is_a?(FriendMembership) }.to_h { |membership| [membership.id.to_s, membership.benefits_version] } %>
 <% content_for :title, "#{basket_title} – EGC 2027" %>
 <div class="container-wide py-8 lg:py-12" <%= 'data-admin-basket' if admin %>>
   <div class="flex flex-wrap justify-between items-end gap-4 mb-8">
     <div>
       <h1 class="text-4xl font-bold"><%= basket_title %></h1>
-      <p class="mt-2 text-neutral-700">Review your participants and hostel bookings before checkout.</p>
+      <% if admin && @order.persisted? %><p class="mt-1 font-semibold text-neutral-700">Order #<%= @order.id %></p><% end %>
+      <p class="mt-2 text-neutral-700">Review your participant tickets and other products before checkout</p>
     </div>
     <% if admin %><%= render "admin/orders/owner_selector" %><% else %><%= link_to "My Orders", submitted_orders_path, class: "text-brand-blue-700 underline" %><% end %>
   </div>
@@ -14,7 +15,7 @@
   <div class="grid grid-cols-1 lg:grid-cols-[1fr_20rem] gap-8 items-start" data-basket-content>
     <div class="space-y-8">
       <%= render "orders/basket_products", admin: admin %>
-      <% if @products.empty? %>
+      <% if admin && @products.empty? %>
         <div class="rounded-lg border border-brand-yellow-300 bg-brand-yellow-50 p-5 text-brand-yellow-950">
           <p class="font-semibold">Your shopping basket is empty.</p>
           <p class="mt-1"><%= FriendsProgram.enabled? ? "Add a participant ticket, hostel booking, or other product to get started" : "Add a participant ticket or book hostel accommodation to get started." %></p>
@@ -37,8 +38,16 @@
 
   <% if @products.any? || (admin && @order.persisted?) %>
     <div class="mt-8 flex flex-wrap justify-end gap-3" data-basket-content>
-      <% if @products.any? %><%= button_to "Empty shopping basket", (admin ? empty_admin_order_path(@order) : empty_order_path), method: :delete, class: "btn-accent", form: { data: { turbo_confirm: "Empty your shopping basket? Participant registrations will be kept; provisional tickets and hostel bookings will be removed." } } %><% end %>
+      <% if @products.any? %>
+        <% if admin %>
+          <%= button_to "Remove all", empty_admin_order_path(@order), method: :delete, class: "btn-accent", form: { data: { controller: "basket-confirmation", action: "submit->basket-confirmation#confirm", basket_confirmation_kind_value: "empty", turbo_confirm: "Empty your shopping basket? Participants will stay registered and can be paid for in a future order." } } %>
+        <% else %>
+          <%= button_to "Empty shopping basket", empty_order_path, method: :delete, class: "btn-accent", form: { data: { controller: "basket-confirmation", action: "submit->basket-confirmation#confirm", turbo_confirm: "Empty your shopping basket? Participants will stay registered and can be paid for in a future order." } } %>
+        <% end %>
+      <% end %>
       <%= render "admin/orders/delete_draft", order: @order if admin && @order.persisted? %>
     </div>
   <% end %>
 </div>
+
+<%= render "shared/basket_confirmation", allow_opt_out: admin if @products.any? || (admin && @order.persisted?) %>

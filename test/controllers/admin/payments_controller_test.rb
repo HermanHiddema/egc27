@@ -219,7 +219,7 @@ end
       get new_admin_order_path
     end
     assert_response :success
-    assert_select "h1", text: "Shopping basket"
+    assert_select "h1", text: "Create order (Admin)"
   end
 
   test "admin can explicitly add a ticket before recording payment" do

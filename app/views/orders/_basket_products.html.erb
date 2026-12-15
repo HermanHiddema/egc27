@@ -2,13 +2,34 @@
 <% hostel_products = @products.select { |product| product.productable.is_a?(HostelBooking) } %>
 <% donation_products = @products.select { |product| product.productable.is_a?(Donation) } %>
 <% membership_products = @products.select { |product| product.productable.is_a?(FriendMembership) } %>
-<section class="bg-white border border-gray-200 rounded-lg p-5 md:p-7 shadow-sm">
+<div class="bg-white border border-gray-200 rounded-lg p-5 md:p-7 shadow-sm">
+  <div class="sticky top-12 lg:top-44 z-30 flex flex-wrap gap-3 mb-6 bg-white py-2" data-basket-add-actions>
+    <%= render "orders/add_product", order: @order, admin: admin, populated: ticket_products.any?, type: "participant" %>
+    <%= render "orders/add_product", order: @order, admin: admin, populated: hostel_products.any?, type: "hostel" %>
+    <% if FriendsProgram.enabled? || (admin && @order.user_id == current_user.id) %>
+      <% [["Add donation", "donation"], ["Join Friends", "membership"]].each do |label, kind| %>
+        <% if admin && @order.new_record? %>
+          <%= button_to label, admin_orders_path, params: { order: { user_id: @order.user_id }, next_step: kind }, class: "btn-secondary text-sm" %>
+        <% else %>
+          <%= link_to label, (admin ? (kind == "donation" ? new_donation_admin_order_path(@order) : new_membership_admin_order_path(@order)) : (kind == "donation" ? new_donation_order_path : new_membership_order_path)), class: "btn-secondary text-sm" %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
+  <div data-basket-product-sections>
+    <% if !admin && @products.empty? %>
+      <div class="py-5">
+        <p class="font-semibold">Your shopping basket is empty.</p>
+        <p class="mt-1">Add a participant ticket, hostel booking, or other product to get started</p>
+      </div>
+    <% end %>
+<% if admin || ticket_products.any? %>
+<section class="border-t border-gray-300 first:border-t-0 pb-5">
   <div class="flex justify-between items-center gap-3 mb-4">
     <h2 class="text-xl font-semibold text-brand-blue-900">Participant tickets</h2>
-    <%= render "orders/add_product", order: @order, admin: admin, populated: ticket_products.any?, type: "participant" %>
   </div>
   <% if ticket_products.any? %>
-    <ul class="divide-y divide-gray-200">
+    <ul class="divide-y divide-gray-100">
       <% ticket_products.each do |product| %>
         <% ticket = product.productable %>
         <% participant = ticket.participant %>
@@ -38,15 +59,15 @@
     <p class="text-neutral-600">No participant tickets in your basket.</p>
   <% end %>
 </section>
+<% end %>
 
-
-<section class="bg-white border border-gray-200 rounded-lg p-5 md:p-7 shadow-sm">
+<% if admin || hostel_products.any? %>
+<section class="border-t border-gray-300 first:border-t-0 py-5">
   <div class="flex justify-between items-center gap-3 mb-4">
     <h2 class="text-xl font-semibold text-brand-blue-900">Hostel bookings</h2>
-    <%= render "orders/add_product", order: @order, admin: admin, populated: hostel_products.any?, type: "hostel" %>
   </div>
   <% if hostel_products.any? %>
-    <ul class="divide-y divide-gray-200">
+    <ul class="divide-y divide-gray-100">
       <% hostel_products.each do |product| %>
         <% booking = product.productable %>
         <li class="py-4 flex flex-wrap items-center justify-between gap-4">
@@ -72,5 +93,8 @@
     <p class="text-neutral-600">No hostel bookings in your basket.</p>
   <% end %>
 </section>
+<% end %>
 
 <%= render "orders/friends_basket_products", order: @order, admin: admin, donation_products: donation_products, membership_products: membership_products %>
+  </div>
+</div>
