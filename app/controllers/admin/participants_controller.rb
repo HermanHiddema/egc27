@@ -102,8 +102,8 @@ class Admin::ParticipantsController < ApplicationController
       pricing_changed = (attrs[:age_group].present? && attrs[:age_group] != @participant.age_group) ||
         (attrs[:attendance_option].present? && attrs[:attendance_option] != @participant.attendance_option) ||
         (attrs[:participant_type].present? && attrs[:participant_type] != @participant.participant_type)
-      if pricing_changed && orders.any? { |order| order.payments.pending_or_open.exists? }
-        @participant.errors.add(:base, "Attendance and age group cannot change while payment is underway.")
+      if pricing_changed && orders.any? { |order| order.payments.pending_or_open.exists? || order.payments.where(reconciliation_required: true).exists? }
+        @participant.errors.add(:base, "Attendance, age group and participant type cannot change while payment is underway or needs review.")
       else
         saved = @participant.update(attrs)
       end
