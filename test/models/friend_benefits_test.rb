@@ -73,7 +73,7 @@ class FriendBenefitsTest < ActiveSupport::TestCase
     order = @participant.user.orders.create!(status: "draft")
     membership = FriendMembership.create!(participant: @participant, tier: tier, **preferences)
     order.products.create!(productable: membership)
-    order.submit!
+    order.update_column(:status, "submitted")
     payment = order.payments.create!(amount_cents: order.total_cents, description: membership.description, status: "paid")
     [membership, payment]
   end

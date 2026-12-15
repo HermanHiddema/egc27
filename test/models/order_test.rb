@@ -6,7 +6,7 @@ require "test_helper"
 #
 #  id           :bigint           not null, primary key
 #  cancelled_at :datetime
-#  status       :string           default("submitted"), not null
+#  status       :string           default("draft"), not null
 #  created_at   :datetime         not null
 #  updated_at   :datetime         not null
 #  user_id      :bigint           not null
@@ -108,7 +108,8 @@ class OrderTest < ActiveSupport::TestCase
     assert_equal 2, order.products.count
     total = order.products.sum(:price_cents)
 
-    order.submit!
+    order.prepare_for_payment!
+    order.payments.create!(amount_cents: order.total_cents, description: "Full order", status: "paid", provider: "manual", payment_method: "cash", payment_date: Date.current)
 
     assert order.submitted?
     assert_equal total, order.total_cents
@@ -119,6 +120,7 @@ class OrderTest < ActiveSupport::TestCase
 
   test "payment attempts for the same registration belong to the same order" do
     participant = participants(:one)
+    payments(:open_payment).update!(status: "failed")
     payment = participant.order.payments.create!(status: "failed", amount_cents: participant.order.total_cents, description: "Attempt")
     assert_equal participant.order, payment.order
     assert_equal participant, payment.participant

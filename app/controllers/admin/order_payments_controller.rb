@@ -5,7 +5,13 @@ class Admin::OrderPaymentsController < ApplicationController
 
   def new
     return redirect_to admin_order_path(@order), alert: "Friends purchases are currently disabled" if @order.friends_products_blocked?
-    OrderRepricingService.call(order: @order) if @order.submitted?
+    return redirect_to admin_order_path(@order), alert: "This Order cannot accept a payment." if @order.closed? || @order.payments.pending_or_open.exists? || @order.payments.where(reconciliation_required: true).exists?
+    old_benefits_versions = @order.membership_benefits_versions
+    OrderRepricingService.call(order: @order)
+    if @order.draft? && old_benefits_versions != @order.membership_benefits_versions
+      flash[:friends_benefits_changed] = "alert"
+      return redirect_to edit_admin_order_path(@order), alert: "Friends benefits changed. Review the updated package before payment."
+    end
     @order.association(:products).reset
     load_products
     @payment = @order.payments.build(
@@ -24,11 +30,15 @@ class Admin::OrderPaymentsController < ApplicationController
       @order.with_lock do
         raise ActiveRecord::RecordNotSaved, "Friends purchases are currently disabled" if @order.friends_products_blocked?
         raise ActiveRecord::RecordNotSaved, @order.friends_purchase_error if @order.friends_purchase_error
-        raise ActiveRecord::RecordNotSaved, "Submit the draft Order before recording payment." if @order.draft?
         raise ActiveRecord::RecordNotSaved, "This Order is canceled." if @order.cancelled?
         raise ActiveRecord::RecordNotSaved, "This Order already has a successful Payment." if @order.payments.completed.exists?
         raise ActiveRecord::RecordNotSaved, "An active Payment already exists for this Order." if @order.payments.pending_or_open.exists?
-        OrderRepricingService.call(order: @order)
+        @order.draft? ? @order.prepare_for_payment! : OrderRepricingService.call(order: @order)
+        versions = params[:confirmed_benefits_versions]
+        confirmed_versions = versions.nil? ? {} : (versions.to_unsafe_h if versions.is_a?(ActionController::Parameters))
+        if @order.draft? && confirmed_versions != @order.membership_benefits_versions
+          raise ActiveRecord::RecordNotSaved, "Friends benefits changed. Review the updated package before recording payment."
+        end
         if params[:confirmed_total_cents].to_s != @order.total_cents.to_s
           price_changed = true
           next

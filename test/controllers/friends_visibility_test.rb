@@ -113,7 +113,7 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
     order = @participant.user.orders.create!(status: "draft")
     donation = Donation.create!(participant: @participant, show_in_sponsor_list: true)
     order.products.create!(productable: donation, price_cents: 2_000)
-    order.submit!
+    order.update_column(:status, "submitted")
     payment = order.payments.create!(amount_cents: order.total_cents, description: "Donation", status: "paid")
     get sponsors_path
     assert_select "h2", text: "Friends & Donors"
@@ -174,7 +174,7 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
     order = @participant.user.orders.create!(status: "draft")
     membership = FriendMembership.create!(participant: @participant, tier: tier, **preferences)
     order.products.create!(productable: membership)
-    order.submit!
+    order.update_column(:status, "submitted")
     payment = order.payments.create!(amount_cents: order.total_cents, description: membership.description, status: "paid")
     [membership, payment]
   end

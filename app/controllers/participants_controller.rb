@@ -91,6 +91,13 @@ class ParticipantsController < ApplicationController
       @participant.valid?
     end
     render :new, status: :unprocessable_entity
+  rescue ActiveRecord::RecordNotSaved
+    if user_signed_in?
+      redirect_to order_path, alert: "Payment is underway. Please wait until it finishes before adding a participant."
+    else
+      @participant.errors.add(:base, "Registration could not be completed. Please try again later.")
+      render :new, status: :unprocessable_entity
+    end
   rescue ActiveRecord::RecordNotUnique => e
     raise unless duplicate_egd_pin_conflict?(e)
 

@@ -12,7 +12,7 @@ class Admin::OrderHostelBookingsController < ApplicationController
   def create
     @hostel_booking = @admin_order.user.hostel_bookings.build(booking_params)
     @admin_order.with_lock do
-      raise ActiveRecord::RecordNotSaved, "Only draft Orders can be edited." unless @admin_order.editable?
+      raise ActiveRecord::RecordNotSaved, @admin_order.edit_restriction_message unless @admin_order.editable?
       @hostel_booking.save!
       raise ActiveRecord::RecordNotSaved, "Booking was attached to a different Order." unless @hostel_booking.order.id == @admin_order.id
     end
@@ -29,7 +29,7 @@ class Admin::OrderHostelBookingsController < ApplicationController
 
   def update
     @admin_order.with_lock do
-      raise ActiveRecord::RecordNotSaved, "Only draft Orders can be edited." unless @admin_order.editable?
+      raise ActiveRecord::RecordNotSaved, @admin_order.edit_restriction_message unless @admin_order.editable?
       @hostel_booking.update!(booking_params)
       @hostel_booking.product.record_item_update! if @hostel_booking.saved_changes.except("updated_at").any?
       @hostel_booking.reprice!
@@ -48,7 +48,7 @@ class Admin::OrderHostelBookingsController < ApplicationController
   end
 
   def require_editable_order
-    redirect_to admin_order_path(@admin_order), alert: "Only draft Orders can be edited." unless @admin_order.editable?
+    redirect_to admin_order_path(@admin_order), alert: @admin_order.edit_restriction_message unless @admin_order.editable?
   end
 
   def set_booking

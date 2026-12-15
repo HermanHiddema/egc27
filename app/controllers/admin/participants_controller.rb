@@ -94,7 +94,21 @@ class Admin::ParticipantsController < ApplicationController
   end
 
   def update
-    if @participant.update(participant_params)
+    saved = false
+    Participant.transaction do
+      order_ids = Product.where(productable_type: "ParticipantTicket", productable_id: @participant.participant_tickets.select(:id)).select(:order_id)
+      orders = Order.where(id: order_ids).order(:id).lock.to_a
+      attrs = participant_params
+      pricing_changed = (attrs[:age_group].present? && attrs[:age_group] != @participant.age_group) ||
+        (attrs[:attendance_option].present? && attrs[:attendance_option] != @participant.attendance_option) ||
+        (attrs[:participant_type].present? && attrs[:participant_type] != @participant.participant_type)
+      if pricing_changed && orders.any? { |order| order.payments.pending_or_open.exists? }
+        @participant.errors.add(:base, "Attendance and age group cannot change while payment is underway.")
+      else
+        saved = @participant.update(attrs)
+      end
+    end
+    if saved
       redirect_to admin_participants_path(**@overview_params), notice: "Participant was successfully updated."
     else
       render :edit, status: :unprocessable_entity

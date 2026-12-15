@@ -28,7 +28,7 @@ class HostelBookingsControllerTest < ActionDispatch::IntegrationTest
   end
 
   def create_payment(booking, **attributes)
-    booking.order.submit! if booking.order.draft?
+    booking.order.update_column(:status, "submitted") if booking.order.draft?
     booking.order.payments.create!({
       amount_cents: booking.amount_cents,
       description: booking.description
@@ -323,7 +323,7 @@ class HostelBookingsControllerTest < ActionDispatch::IntegrationTest
     booking = create_booking
     payment = create_payment(booking, mollie_payment_id: "tr_webhook")
 
-    with_mollie_get_stub(OpenStruct.new(id: "tr_webhook", status: "paid")) do
+    with_mollie_get_stub(OpenStruct.new(id: "tr_webhook", status: "paid", amount: OpenStruct.new(value: format("%.2f", payment.amount_cents / 100.0), currency: "EUR"))) do
       post webhook_payments_path, params: { id: "tr_webhook" }
     end
 
@@ -347,7 +347,7 @@ end
 class HostelBookingsControllerTest
   test "overview and detail link booking and order with separate cancellation status" do
     booking = create_booking
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     booking.order.cancel!
     sign_in users(:one)
 
@@ -380,7 +380,7 @@ class HostelBookingsControllerTest
     assert_select "dt", text: "Order status", count: 0
     assert_select "h3", text: "Participants in this order", count: 0
 
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     booking.order.cancel!
     get hostel_booking_path(booking)
     assert_response :success

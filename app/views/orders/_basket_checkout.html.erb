@@ -2,7 +2,22 @@
 <% if @products.any? && !current_user.confirmed? && ticket_products.any? %>
   <p class="mt-4 text-sm text-amber-800">Confirm your email address before paying for participant tickets.</p>
 <% end %>
-<% if @order.friends_products_blocked? %>
+<% if @order.persisted? && !@order.editable? %>
+  <% if @order.payments.where(reconciliation_required: true).exists? %>
+    <p class="mt-4 text-sm text-amber-800">Your payment needs review. Please contact the organizers before making changes.</p>
+  <% elsif @order.payment_action == :resume && @order.primary_payment&.mollie_payment_id.present? %>
+    <p class="mt-4 text-sm text-amber-800">Your payment is open. Continue to Mollie to complete it.</p>
+    <%= button_to "Continue payment on Mollie", submit_order_path, method: :post, class: "w-full btn-primary mt-5" %>
+  <% elsif @order.payment_action == :resume %>
+    <% if Rails.env.development? %>
+      <p class="mt-4 text-sm text-amber-800">No Mollie checkout link is available. If this payment was simulated, use the Admin payment controls to change its status. Otherwise, contact the organizers before trying again.</p>
+    <% else %>
+      <p class="mt-4 text-sm text-amber-800">The payment could not be confirmed. Please contact the organizers before trying again.</p>
+    <% end %>
+  <% else %>
+    <p class="mt-4 text-sm text-amber-800">Your payment is being processed. Please wait until processing finishes.</p>
+  <% end %>
+<% elsif @order.friends_products_blocked? %>
   <p class="mt-4 rounded bg-amber-50 p-3 text-amber-900">Admin preview only. Submission and payment are disabled until Friends features are enabled.</p>
   <button class="w-full btn-primary mt-5 opacity-50" disabled>Pay now</button>
 <% elsif @products.any? %>
@@ -21,7 +36,7 @@
     <%= link_to "Book hostel accommodation", new_hostel_booking_path, class: "block text-brand-blue-700 underline" %>
   </div>
 <% end %>
-<% if @show_simulation_controls && @products.any? %>
+<% if @show_simulation_controls && @products.any? && @order.editable? %>
   <%= render "orders/simulation_controls", url: submit_order_path,
         request_params: { confirmed_total_cents: @order.total_cents, confirmed_benefits_versions: membership_versions } %>
 <% end %>

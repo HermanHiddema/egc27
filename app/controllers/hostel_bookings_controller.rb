@@ -22,6 +22,8 @@ class HostelBookingsController < ApplicationController
       set_pricing
       render :new, status: :unprocessable_entity
     end
+  rescue ActiveRecord::RecordNotSaved => e
+    redirect_to order_path, alert: e.message
   end
 
   def edit
@@ -38,6 +40,7 @@ class HostelBookingsController < ApplicationController
       raise ActiveRecord::RecordNotSaved, "This booking is no longer provisional." unless draft_booking?
 
       @hostel_booking.update!(hostel_booking_params)
+      @hostel_booking.product.record_item_update! if @hostel_booking.saved_changes.except("updated_at").any?
       @hostel_booking.reprice!(date: Date.current)
     end
     redirect_to order_path, notice: "Hostel booking updated."
@@ -86,7 +89,7 @@ class HostelBookingsController < ApplicationController
   end
 
   def draft_booking?
-    @hostel_booking.order&.editable? && @hostel_booking.payments.empty?
+    @hostel_booking.order&.editable?
   end
 
   def hostel_booking_params

@@ -3,6 +3,44 @@ require "test_helper"
 class OrderPricingConcurrencyTest < ActiveSupport::TestCase
   self.use_transactional_tests = false
 
+  test "concurrent checkout attempts create at most one active payment" do
+    participant = participants(:three).dup
+    participant.uuid = SecureRandom.uuid
+    participant.egd_pin = nil
+    participant.save!
+    order_id = participant.order.id
+    gate = Queue.new
+    results = Queue.new
+    threads = 2.times.map do
+      Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection do
+          gate.pop
+          order = Order.find(order_id)
+          begin
+            payment = order.payments.create!(amount_cents: order.total_cents, description: "Concurrent attempt")
+            results << payment.id
+          rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotSaved
+            results << nil
+          end
+        end
+      end
+    end
+    2.times { gate << true }
+    threads.each(&:value)
+    assert_equal 1, 2.times.map { results.pop }.compact.size
+    assert_equal 1, Payment.where(order_id: order_id).pending_or_open.count
+  ensure
+    threads&.each(&:join)
+    Payment.where(order_id: order_id).delete_all if order_id
+    if participant&.persisted?
+      ticket_ids = ParticipantTicket.where(participant_id: participant.id).pluck(:id)
+      Product.where(productable_type: "ParticipantTicket", productable_id: ticket_ids).delete_all
+      ParticipantTicket.where(id: ticket_ids).delete_all
+      Order.where(id: order_id).delete_all if order_id
+      participant.delete
+    end
+  end
+
   test "the checkout payment attempt waits for repricing and snapshots the resulting product amount" do
     participant = participants(:three).dup
     participant.uuid = SecureRandom.uuid
@@ -31,16 +69,19 @@ class OrderPricingConcurrencyTest < ActiveSupport::TestCase
     locked.pop
     payment_thread = Thread.new do
       ActiveRecord::Base.connection_pool.with_connection do
-        checkout_participant = Participant.find(participant_id)
         backend_pid = ActiveRecord::Base.connection.select_value("SELECT pg_backend_pid()")
         payment_attempted << backend_pid
 
-        controller = PaymentsController.new
-        controller.instance_variable_set(:@participant, checkout_participant)
+        order = Order.find(order_id)
+        controller = OrdersController.new
+        controller.instance_variable_set(:@order, order)
         original_call = OrderRepricingService.method(:call)
         OrderRepricingService.define_singleton_method(:call) { |**_arguments| repricing_called << true }
         begin
-          payment = controller.send(:start_new_payment_attempt)
+          payment = order.with_lock do
+            OrderRepricingService.call(order: order)
+            controller.send(:create_payment_for_order!)
+          end
           payment_completed << payment.amount_cents
         ensure
           OrderRepricingService.define_singleton_method(:call, original_call)

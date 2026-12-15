@@ -140,7 +140,7 @@ class FriendMembershipsControllerTest < ActionDispatch::IntegrationTest
     order = @participant.user.draft_order!
     order.products.create!(productable: FriendMembership.create!(participant: @participant, tier: "white"))
     order.products.create!(productable: Donation.create!(participant: @participant), price_cents: 2_000)
-    order.submit!
+    order.update_column(:status, "submitted")
     sign_out users(:one)
     sign_in users(:admin)
 
@@ -174,7 +174,7 @@ class FriendMembershipsControllerTest < ActionDispatch::IntegrationTest
     order = @participant.user.draft_order!
     membership = FriendMembership.create!(participant: @participant, tier: tier, **preferences)
     order.products.create!(productable: membership)
-    order.submit!
+    order.update_column(:status, "submitted")
     order.payments.create!(amount_cents: order.total_cents, description: membership.description, status: "paid")
     membership
   end

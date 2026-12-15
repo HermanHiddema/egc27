@@ -22,7 +22,7 @@ class FriendsProgramTest < ActiveSupport::TestCase
     donation = Donation.create!(participant: participant)
     order.products.create!(productable: donation, price_cents: 2_000)
 
-    assert_raises(ActiveRecord::RecordInvalid) { order.submit! }
+    assert_raises(ActiveRecord::RecordInvalid) { order.prepare_for_payment! }
     assert order.reload.draft?
     assert_includes order.errors.full_messages.join, "disabled"
   ensure
@@ -43,7 +43,7 @@ class FriendsProgramTest < ActiveSupport::TestCase
     participant = participants(:one)
     order = participant.user.draft_order!
     order.products.create!(productable: Donation.create!(participant: participant), price_cents: 2_000)
-    order.submit!
+    order.update_column(:status, "submitted")
     ENV.delete("FRIENDS_ENABLED")
 
     payment = order.payments.build(amount_cents: order.total_cents, description: "Donation", status: "open")

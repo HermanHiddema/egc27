@@ -268,9 +268,9 @@ end
       user.hostel_bookings.create!(arrival_date: "2027-07-24", departure_date: "2027-07-25", single_rooms: 1)
     end
     mixed = user.orders.drafts.sole
-    mixed.submit!
+    mixed.update_column(:status, "submitted")
     hostel_only = users(:admin).hostel_bookings.create!(arrival_date: "2027-07-24", departure_date: "2027-07-25", single_rooms: 1).order
-    hostel_only.submit!
+    hostel_only.update_column(:status, "submitted")
     ticket_only = orders(:three)
 
     messages = {

@@ -1,12 +1,13 @@
 class MollieWebhookSimulator
   EVENTS = (Payment::STATUSES + %w[refunded chargebacked timed_out]).freeze
-  RemotePayment = Struct.new(:status, :amount_refunded, :amount_charged_back, keyword_init: true)
+  RemotePayment = Struct.new(:status, :amount, :amount_refunded, :amount_charged_back, keyword_init: true)
 
   def self.call(payment:, event:, amount: nil)
     raise ArgumentError, "Unknown Mollie event." unless EVENTS.include?(event)
     raise ArgumentError, "Only Mollie payments can be simulated." unless payment.provider == "mollie"
 
-    remote = RemotePayment.new(status: event == "timed_out" ? "expired" : event)
+    remote = RemotePayment.new(status: event == "timed_out" ? "expired" : event,
+      amount: { value: format("%d.%02d", payment.amount_cents / 100, payment.amount_cents % 100), currency: "EUR" })
     if event.in?(%w[refunded chargebacked])
       raise ArgumentError, "The payment must be paid before simulating a refund or chargeback." unless payment.paid?
 

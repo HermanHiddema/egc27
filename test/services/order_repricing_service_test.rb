@@ -71,7 +71,7 @@ class OrderRepricingServiceTest < ActiveSupport::TestCase
       double_rooms: 1
     )
     order = booking.order
-    order.submit!
+    order.update_column(:status, "submitted")
     original_amount = booking.amount_cents
     payment = Payment.create!(order:, amount_cents: original_amount, description: "Pending hostel booking", status: "pending")
 
@@ -89,7 +89,7 @@ class OrderRepricingServiceTest < ActiveSupport::TestCase
       double_rooms: 1
     )
     order = booking.order
-    order.submit!
+    order.update_column(:status, "submitted")
     old_amount = booking.amount_cents
     payment = Payment.create!(order:, amount_cents: old_amount, description: "Hostel booking", status: "pending")
 

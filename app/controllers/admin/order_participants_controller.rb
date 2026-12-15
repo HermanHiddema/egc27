@@ -10,7 +10,7 @@ class Admin::OrderParticipantsController < ApplicationController
 
   def create
     @order.with_lock do
-      raise ActiveRecord::RecordNotSaved, "Only draft Orders can be edited." unless @order.editable?
+      raise ActiveRecord::RecordNotSaved, @order.edit_restriction_message unless @order.editable?
       if params.permit(:registration_owner_id)[:registration_owner_id].to_s != @order.user_id.to_s
         raise ActiveRecord::RecordNotSaved, "The Order owner changed. Review the basket before registering a participant."
       end
@@ -34,6 +34,6 @@ class Admin::OrderParticipantsController < ApplicationController
   def set_order
     @order = Order.find(params[:order_id])
     @admin_basket = true
-    redirect_to admin_order_path(@order), alert: "Only draft Orders can be edited." unless @order.editable?
+    redirect_to admin_order_path(@order), alert: @order.edit_restriction_message unless @order.editable?
   end
 end

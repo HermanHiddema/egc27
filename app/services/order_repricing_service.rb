@@ -17,6 +17,7 @@ class OrderRepricingService
   def call
     @order.with_lock do
       return @order if @order.closed?
+      return @order if @order.payments.where(reconciliation_required: true).exists?
       return @order if active_mollie_attempt?
 
       @order.products.includes(:productable).each do |product|

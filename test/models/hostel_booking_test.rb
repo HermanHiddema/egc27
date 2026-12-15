@@ -121,7 +121,7 @@ class HostelBookingTest < ActiveSupport::TestCase
       booking.save!
     end
 
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     payment = Payment.build_for_hostel_booking(booking).tap(&:save!)
     amount = payment.amount_cents
 
@@ -166,11 +166,11 @@ class HostelBookingTest < ActiveSupport::TestCase
 
   test "sends a confirmation email once when the booking becomes paid" do
     booking = build_booking.tap(&:save!)
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     payment = Payment.build_for_hostel_booking(booking).tap(&:save!)
 
     assert_emails 1 do
-      payment.sync_from_mollie!(OpenStruct.new(id: "tr_hostel", status: "paid", attributes: { "method" => "ideal" }))
+      payment.sync_from_mollie!(OpenStruct.new(id: "tr_hostel", status: "paid", amount: OpenStruct.new(value: format("%.2f", payment.amount_cents / 100.0), currency: "EUR"), attributes: { "method" => "ideal" }))
       payment.update!(updated_at: Time.current)
     end
 
@@ -180,10 +180,10 @@ class HostelBookingTest < ActiveSupport::TestCase
 
   test "records refunds reported by Mollie" do
     booking = build_booking.tap(&:save!)
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     payment = Payment.build_for_hostel_booking(booking).tap(&:save!)
 
-    payment.sync_from_mollie!(OpenStruct.new(status: "paid", amount_refunded: OpenStruct.new(value: "10.00")))
+    payment.sync_from_mollie!(OpenStruct.new(status: "paid", amount: OpenStruct.new(value: format("%.2f", payment.amount_cents / 100.0), currency: "EUR"), amount_refunded: OpenStruct.new(value: "10.00")))
 
     assert_equal "paid", booking.reload.status
     assert_not booking.payable?
@@ -191,7 +191,7 @@ class HostelBookingTest < ActiveSupport::TestCase
 
   test "prevents destroying a booking with financial history or an active checkout" do
     booking = build_booking.tap(&:save!)
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     Payment.build_for_hostel_booking(booking).tap do |payment|
       payment.mollie_payment_id = "tr_active_checkout"
       payment.save!

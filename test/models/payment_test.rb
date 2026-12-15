@@ -15,6 +15,7 @@ require "ostruct"
 #  payment_date              :date
 #  payment_method            :string
 #  provider                  :string           default("mollie"), not null
+#  reconciliation_required   :boolean          default(FALSE), not null
 #  reference                 :string
 #  status                    :string           default("open"), not null
 #  created_at                :datetime         not null
@@ -325,11 +326,12 @@ class PaymentTest < ActiveSupport::TestCase
   end
 
   test "sends payment confirmation email when created as paid" do
+    payments(:open_payment).update!(status: "failed")
     assert_emails 1 do
       Payment.create!(
         participant: participants(:one),
         status: "paid",
-        amount_cents: 19_000,
+        amount_cents: participants(:one).order.total_cents,
         description: "Cash at the venue",
         provider: "manual",
         payment_date: Date.current,
@@ -339,11 +341,12 @@ class PaymentTest < ActiveSupport::TestCase
   end
 
   test "does not send payment confirmation email when created as open" do
+    payments(:open_payment).update!(status: "failed")
     assert_no_emails do
       Payment.create!(
         participant: participants(:one),
         status: "open",
-        amount_cents: 19_000,
+        amount_cents: participants(:one).order.total_cents,
         description: "Bank transfer pending",
         provider: "manual",
         payment_date: Date.current,
@@ -620,25 +623,25 @@ class PaymentTest < ActiveSupport::TestCase
     assert_equal "https://egc2027.test/hook", created_params[:webhook_url]
   end
 
-  test "start_mollie_checkout! replaces an existing Mollie id" do
+  test "start_mollie_checkout! does not replace an existing Mollie id" do
     payment = payments(:open_payment)
     remote = OpenStruct.new(id: "tr_restarted_123", checkout_url: "https://example.test/restarted-checkout")
 
     with_mollie_create(->(_params) { remote }) do
-      payment.start_mollie_checkout!(redirect_url: "https://egc2027.test/return", webhook_url: "https://egc2027.test/hook")
+      assert_raises(ActiveRecord::RecordNotSaved) { payment.start_mollie_checkout!(redirect_url: "https://egc2027.test/return", webhook_url: "https://egc2027.test/hook") }
     end
 
-    assert_equal "tr_restarted_123", payment.reload.mollie_payment_id
+    assert_equal "tr_open123", payment.reload.mollie_payment_id
   end
 
-  test "start_mollie_checkout! raises when Mollie returns no checkout url" do
+  test "start_mollie_checkout! retains the Mollie id when no checkout url is returned" do
     payment = payments(:open_payment)
+    payment.update!(mollie_payment_id: nil)
 
     with_mollie_create(->(_params) { OpenStruct.new(id: "tr_no_url", checkout_url: nil) }) do
-      assert_raises(Mollie::Exception) do
-        payment.start_mollie_checkout!(redirect_url: "https://egc2027.test/return", webhook_url: "https://egc2027.test/hook")
-      end
+      assert_nil payment.start_mollie_checkout!(redirect_url: "https://egc2027.test/return", webhook_url: "https://egc2027.test/hook")
     end
+    assert_equal "tr_no_url", payment.reload.mollie_payment_id
   end
 
   test "sync_from_mollie_webhook updates the matching payment" do
@@ -688,7 +691,7 @@ class PaymentTest < ActiveSupport::TestCase
   test "preloaded participant and hostel payment payees need no extra queries" do
     participant = participants(:two)
     booking = users(:one).hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 27), double_rooms: 1)
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     hostel_payment = Payment.build_for_hostel_booking(booking)
     hostel_payment.save!
     participant_payment = payments(:paid_payment)

@@ -14,7 +14,15 @@
 
   <div class="grid grid-cols-1 lg:grid-cols-[1fr_20rem] gap-8 items-start" data-basket-content>
     <div class="space-y-8">
-      <%= render "orders/basket_products", admin: admin %>
+      <% if @order.persisted? && !@order.editable? %>
+        <p class="rounded-lg bg-amber-50 p-4 text-amber-900">
+          Payment is underway. The shopping basket cannot be changed until payment processing finishes.
+          <% if !admin && @order.payments.where(provider: "mollie", status: Payment::RETRYABLE_MOLLIE_STATUSES).exists? %>
+            <%= link_to "Read Mollie's explanation of payment statuses", "https://help.mollie.com/hc/en-gb/articles/115001488025-What-does-a-transaction-status-mean", class: "font-medium underline" %>.
+          <% end %>
+        </p>
+      <% end %>
+      <%= render "orders/basket_products", admin: admin, locked: @order.persisted? && !@order.editable? %>
       <% if admin && @products.empty? %>
         <div class="rounded-lg border border-brand-yellow-300 bg-brand-yellow-50 p-5 text-brand-yellow-950">
           <p class="font-semibold">Your shopping basket is empty.</p>
@@ -36,7 +44,7 @@
     </aside>
   </div>
 
-  <% if @products.any? || (admin && @order.persisted?) %>
+  <% if (@products.any? || (admin && @order.persisted?)) && (!@order.persisted? || @order.editable?) %>
     <div class="mt-8 flex flex-wrap justify-end gap-3" data-basket-content>
       <% if @products.any? %>
         <% if admin %>
@@ -45,7 +53,7 @@
           <%= button_to "Empty shopping basket", empty_order_path, method: :delete, class: "btn-accent", form: { data: { controller: "basket-confirmation", action: "submit->basket-confirmation#confirm", turbo_confirm: "Empty your shopping basket? Participants will stay registered and can be paid for in a future order." } } %>
         <% end %>
       <% end %>
-      <%= render "admin/orders/delete_draft", order: @order if admin && @order.persisted? %>
+      <%= render "admin/orders/delete_draft", order: @order if admin && @order.persisted? && @order.payments.empty? %>
     </div>
   <% end %>
 </div>
