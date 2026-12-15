@@ -3,6 +3,57 @@ require "test_helper"
 class OrderPricingConcurrencyTest < ActiveSupport::TestCase
   self.use_transactional_tests = false
 
+  test "registration waits for a concurrent payment and defers its ticket" do
+    owner = users(:one)
+    booking = owner.hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 25), mixed_dorm_beds: 1)
+    order_id = booking.order.id
+    locked = Queue.new
+    release = Queue.new
+    attempted = Queue.new
+    created = Queue.new
+    source_id = participants(:three).id
+
+    checkout = Thread.new do
+      ActiveRecord::Base.connection_pool.with_connection do
+        order = Order.find(order_id)
+        order.with_lock do
+          order.payments.create!(amount_cents: order.total_cents, description: "Checkout", status: "pending")
+          locked << true
+          release.pop
+        end
+      end
+    end
+    locked.pop
+    registration = Thread.new do
+      ActiveRecord::Base.connection_pool.with_connection do
+        participant = Participant.find(source_id).dup
+        participant.uuid = SecureRandom.uuid
+        participant.egd_pin = nil
+        attempted << ActiveRecord::Base.connection.select_value("SELECT pg_backend_pid()")
+        participant.save!
+        created << participant.id
+      end
+    end
+    wait_for_lock_wait(attempted.pop)
+    release << true
+    checkout.value
+    registration.value
+    participant = Participant.find(created.pop)
+    assert participant.ticket_addition_deferred?
+    assert_empty participant.participant_tickets
+    assert_equal 1, Product.where(order_id: order_id).count
+  ensure
+    release << true if checkout&.alive?
+    checkout&.join
+    registration&.join
+    participant_id = created&.pop(true) rescue nil
+    Participant.where(id: participant&.id || participant_id).delete_all if participant || participant_id
+    Payment.where(order_id: order_id).delete_all if order_id
+    Product.where(order_id: order_id).delete_all if order_id
+    HostelBooking.where(id: booking.id).delete_all if booking&.persisted?
+    Order.where(id: order_id).delete_all if order_id
+  end
+
   test "membership purchase waits for the order before locking the participant" do
     previous_friends_enabled = ENV["FRIENDS_ENABLED"]
     ENV["FRIENDS_ENABLED"] = "true"

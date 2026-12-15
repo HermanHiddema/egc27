@@ -100,6 +100,7 @@ class Payment < ApplicationRecord
   before_update :prevent_reopening_paid_payment
   after_save :finalize_paid_order, if: :became_paid?
   after_commit :reprice_order_after_terminal_attempt, on: :update
+  after_commit :add_deferred_participant_tickets, on: [:create, :update], if: :became_terminal?
 
   # Payments recorded manually by an admin can be created directly as paid, so
   # confirmations are sent both on create and on update.
@@ -430,6 +431,14 @@ class Payment < ApplicationRecord
     return unless provider == "mollie" && status.in?(%w[canceled expired failed])
 
     OrderRepricingService.call(order: order, date: Date.current)
+  end
+
+  def became_terminal?
+    saved_change_to_status? && (paid? || unsuccessful?)
+  end
+
+  def add_deferred_participant_tickets
+    DeferredParticipantTickets.call(order.user)
   end
 
   def update_mollie_amount(attribute, amount)

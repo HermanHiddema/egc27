@@ -341,6 +341,9 @@ class OrdersController < ApplicationController
   end
 
   def set_basket_order
+    unless request.headers["Purpose"] == "prefetch" || request.headers["X-Sec-Purpose"].to_s.include?("prefetch") || request.headers["Sec-Purpose"].to_s.include?("prefetch")
+      DeferredParticipantTickets.call(current_user)
+    end
     @order = current_user.orders.drafts.first || current_user.orders.build(status: "draft")
   end
 

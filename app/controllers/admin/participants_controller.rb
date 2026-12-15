@@ -109,10 +109,15 @@ class Admin::ParticipantsController < ApplicationController
       end
     end
     if saved
-      redirect_to admin_participants_path(**@overview_params), notice: "Participant was successfully updated."
+      notice = "Participant was successfully updated."
+      notice += " The ticket will be added when the shopping basket is editable." if @participant.ticket_addition_deferred?
+      redirect_to admin_participants_path(**@overview_params), notice: notice
     else
       render :edit, status: :unprocessable_entity
     end
+  rescue ActiveRecord::RecordNotSaved => e
+    @participant.errors.add(:base, e.message)
+    render :edit, status: :unprocessable_entity
   end
 
   def destroy

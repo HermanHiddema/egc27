@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_15_000002) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_000003) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -280,6 +280,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_000002) do
     t.integer "rank"
     t.integer "rating"
     t.boolean "second_week", default: true
+    t.boolean "ticket_addition_deferred", default: false, null: false
     t.datetime "updated_at", null: false
     t.bigint "user_id", null: false
     t.uuid "uuid", default: -> { "gen_random_uuid()" }, null: false

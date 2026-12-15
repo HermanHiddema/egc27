@@ -57,6 +57,8 @@ When the user expresses a new coding/UI/process preference in chat:
 
 ## Current User Preferences Captured
 - Keep new Orders in draft until a full Payment succeeds; lock baskets during active payments and preserve unsuccessful attempts and their product snapshots.
+- Allow participant registration and Visitor-to-Player conversion during an active basket payment; defer automatic tickets until the basket can be edited.
+- In the locked User basket, explain that a saved participant can be paid for after the current Order payment completes.
 - In a locked User basket, link to Mollie's payment-status explanation and offer the Mollie checkout when the payment is open.
 - Explain when an Admin cannot edit a draft because payment is underway; explain missing checkout links in development without assuming an uncertain real payment was simulated.
 - Show clear unknown-email feedback on the forgot-password form; account enumeration is accepted for this flow.

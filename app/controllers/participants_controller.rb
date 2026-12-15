@@ -73,7 +73,9 @@ class ParticipantsController < ApplicationController
     end
 
     if register_for_current_user?(@participant)
-      redirect_to registration_next_step_path(@participant), notice: "Registration confirmed."
+      notice = "Registration confirmed."
+      notice += " You will be able to pay for them once the current Order payment has completed." if @participant.ticket_addition_deferred?
+      redirect_to registration_next_step_path(@participant), notice: notice
     else
       begin
         @participant.user.send_confirmation_instructions

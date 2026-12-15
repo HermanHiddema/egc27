@@ -21,6 +21,9 @@
             <%= link_to "Read Mollie's explanation of payment statuses", "https://help.mollie.com/hc/en-gb/articles/115001488025-What-does-a-transaction-status-mean", class: "font-medium underline" %>.
           <% end %>
         </p>
+        <% if !admin && current_user.participants.where(ticket_addition_deferred: true, participant_type: "player").exists? %>
+          <p class="rounded-lg bg-blue-50 p-4 text-brand-blue-900">Your new participant registration is saved. You will be able to pay for them once the current Order payment has completed.</p>
+        <% end %>
       <% end %>
       <%= render "orders/basket_products", admin: admin, locked: @order.persisted? && !@order.editable? %>
       <% if admin && @products.empty? %>
