@@ -661,6 +661,56 @@ class PaymentTest < ActiveSupport::TestCase
     end
   end
 
+  test "webhook recovers an attempt from metadata and finalizes its order" do
+    participant = participants(:three).dup
+    participant.uuid = SecureRandom.uuid
+    participant.egd_pin = nil
+    participant.save!
+    order = participant.order
+    assert order.draft?
+    payment = order.payments.create!(amount_cents: order.total_cents, description: "Checkout")
+    remote = OpenStruct.new(id: "tr_recovered", status: "paid",
+      metadata: { "payment_id" => payment.id, "order_id" => order.id },
+      amount: OpenStruct.new(value: format("%.2f", payment.amount_cents / 100.0), currency: "EUR"))
+
+    with_mollie_get(->(_id) { remote }) do
+      assert_equal payment, Payment.sync_from_mollie_webhook(remote.id)
+    end
+
+    assert_equal remote.id, payment.reload.mollie_payment_id
+    assert payment.paid?
+    assert_not payment.reconciliation_required?
+    assert order.reload.submitted?
+  end
+
+  test "webhook ignores metadata with a mismatched order" do
+    payment = payments(:open_payment)
+    payment.update!(mollie_payment_id: nil)
+    remote = OpenStruct.new(id: "tr_wrong_order", status: "paid",
+      metadata: { payment_id: payment.id, order_id: orders(:two).id })
+
+    with_mollie_get(->(_id) { remote }) do
+      assert_nil Payment.sync_from_mollie_webhook(remote.id)
+    end
+
+    assert_nil payment.reload.mollie_payment_id
+    assert_equal "open", payment.status
+  end
+
+  test "webhook metadata cannot replace an existing Mollie id" do
+    payment = payments(:open_payment)
+    original_id = payment.mollie_payment_id
+    remote = OpenStruct.new(id: "tr_different", status: "paid",
+      metadata: { payment_id: payment.id, order_id: payment.order_id })
+
+    with_mollie_get(->(_id) { remote }) do
+      assert_nil Payment.sync_from_mollie_webhook(remote.id)
+    end
+
+    assert_equal original_id, payment.reload.mollie_payment_id
+    assert_equal "open", payment.status
+  end
+
   test "simulate_mollie_status! records the simulated status without a Mollie id" do
     payment = payments(:open_payment)
 

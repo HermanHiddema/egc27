@@ -1,8 +1,12 @@
 class PaymentOrderSnapshot
   def self.capture(order)
+    products = order.products.includes(:productable).order(:id).to_a
+    tickets = products.filter_map { |product| product.productable if product.productable.is_a?(ParticipantTicket) }
+    ActiveRecord::Associations::Preloader.new(records: tickets, associations: :participant).call
+
     {
       "currency" => "EUR",
-      "products" => order.products.includes(:productable).order(:id).map do |product|
+      "products" => products.map do |product|
         item = product.productable
         details = case item
         when ParticipantTicket
