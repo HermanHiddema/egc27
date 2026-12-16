@@ -51,6 +51,33 @@ class DeferredParticipantTicketsTest < ActionDispatch::IntegrationTest
     assert_equal 1, visitor.participant_tickets.count
   end
 
+  test "locked drafts skip deferred participant eligibility queries" do
+    visitor = participants(:visitor_one)
+    visitor.update_columns(participant_type: "player", ticket_addition_deferred: true)
+    another = visitor.dup
+    another.uuid = SecureRandom.uuid
+    another.egd_pin = nil
+    another.participant_type = "visitor"
+    another.save!
+    another.update_columns(participant_type: "player", ticket_addition_deferred: true)
+
+    ["pending", "reconciliation"].each do |state|
+      @payment.update!(status: "failed", reconciliation_required: true) if state == "reconciliation"
+      selects = []
+      subscriber = ->(_name, _start, _finish, _id, payload) do
+        selects << payload[:sql] if payload[:sql].match?(/SELECT .* FROM "(?:participants|participant_tickets)"/i)
+      end
+
+      ActiveSupport::Notifications.subscribed(subscriber, "sql.active_record") do
+        DeferredParticipantTickets.call(@owner)
+      end
+
+      assert_empty selects, "#{state} draft should not check participant eligibility"
+      assert visitor.reload.ticket_addition_deferred?
+      assert another.reload.ticket_addition_deferred?
+    end
+  end
+
   test "a user can register a player while a payment is active" do
     sign_in @owner
     assert_difference "Participant.count", 1 do

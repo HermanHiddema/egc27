@@ -1,5 +1,8 @@
 class DeferredParticipantTickets
   def self.call(user)
+    existing_order = user.orders.drafts.first
+    return if existing_order && !existing_order.editable?
+
     participants = user.participants.where(ticket_addition_deferred: true, participant_type: "player", admin_status: nil).order(:id).to_a
       .select(&:can_purchase_ticket?)
     return if participants.empty?
