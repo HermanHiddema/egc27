@@ -58,6 +58,21 @@ class OrderPaymentLifecycleControllerTest < ActionDispatch::IntegrationTest
     assert @order.payments.sole.paid?
   end
 
+  test "payment return requests review instead of another payment when reconciliation is required" do
+    payment = @order.payments.create!(amount_cents: @order.total_cents, description: "Attempt", status: "failed", reconciliation_required: true)
+
+    %w[failed open].each do |status|
+      payment.update!(status: status)
+      get success_payments_path(token: payment.return_token)
+      assert_response :success
+      assert_match "Please contact the organizers before trying to pay again", response.body
+      assert_select "a", text: "Continue payment", count: 0
+      assert_select "a", text: "Try again", count: 0
+      assert_no_match "Your payment was not completed", response.body
+      assert_no_match "Your payment has not been completed", response.body
+    end
+  end
+
   test "admin editing explains why a draft with an active payment is locked" do
     payment = @order.payments.create!(amount_cents: @order.total_cents, description: "Attempt", status: "pending")
     sign_in users(:admin)

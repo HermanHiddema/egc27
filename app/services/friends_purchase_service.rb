@@ -6,8 +6,10 @@ class FriendsPurchaseService
 
     Order.transaction do
       order.save! if order.new_record?
-      donation = Donation.create!(participant:, show_in_sponsor_list:)
-      order.with_lock { order.products.create!(productable: donation, price_cents: cents) }
+      order.with_lock do
+        donation = Donation.create!(participant:, show_in_sponsor_list:)
+        order.products.create!(productable: donation, price_cents: cents)
+      end
     end
   end
 
