@@ -94,11 +94,30 @@ class Admin::ParticipantsController < ApplicationController
   end
 
   def update
-    if @participant.update(participant_params)
-      redirect_to admin_participants_path(**@overview_params), notice: "Participant was successfully updated."
+    saved = false
+    Participant.transaction do
+      order_ids = Product.where(productable_type: "ParticipantTicket", productable_id: @participant.participant_tickets.select(:id)).select(:order_id)
+      orders = Order.where(id: order_ids).order(:id).lock.to_a
+      attrs = participant_params
+      pricing_changed = (attrs[:age_group].present? && attrs[:age_group] != @participant.age_group) ||
+        (attrs[:attendance_option].present? && attrs[:attendance_option] != @participant.attendance_option) ||
+        (attrs[:participant_type].present? && attrs[:participant_type] != @participant.participant_type)
+      if pricing_changed && orders.any? { |order| order.payments.pending_or_open.exists? || order.payments.where(reconciliation_required: true).exists? }
+        @participant.errors.add(:base, "Attendance, age group and participant type cannot change while payment is underway or needs review.")
+      else
+        saved = @participant.update(attrs)
+      end
+    end
+    if saved
+      notice = "Participant was successfully updated."
+      notice += " The ticket will be added when the shopping basket is editable." if @participant.ticket_addition_deferred?
+      redirect_to admin_participants_path(**@overview_params), notice: notice
     else
       render :edit, status: :unprocessable_entity
     end
+  rescue ActiveRecord::RecordNotSaved => e
+    @participant.errors.add(:base, e.message)
+    render :edit, status: :unprocessable_entity
   end
 
   def destroy

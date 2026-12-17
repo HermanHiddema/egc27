@@ -21,6 +21,7 @@
 #  rank                          :integer
 #  rating                        :integer
 #  second_week                   :boolean          default(TRUE)
+#  ticket_addition_deferred      :boolean          default(FALSE), not null
 #  uuid                          :uuid             not null
 #  weekend                       :boolean          default(TRUE)
 #  created_at                    :datetime         not null
@@ -128,6 +129,7 @@ class Participant < ApplicationRecord
   before_validation :normalize_rating
   before_validation :set_implicit_policy_acceptance
   before_validation :apply_attendance_option
+  around_save :defer_automatic_ticket_when_basket_locked
   after_commit :reprice_open_ticket_order, on: [:create, :update], if: :pricing_inputs_changed?
 
   after_commit :sync_from_egd, on: [:create, :update], if: -> { saved_change_to_egd_pin? && egd_pin.present? }
@@ -432,6 +434,19 @@ class Participant < ApplicationRecord
 
   def ensure_participant_ticket
     participant_tickets.build if player? && participant_tickets.empty?
+  end
+
+  def defer_automatic_ticket_when_basket_locked
+    return yield unless user && player? && participant_tickets.target.any?(&:new_record?)
+
+    draft = user.draft_order!
+    draft.with_lock do
+      if draft.draft? && !draft.editable?
+        participant_tickets.target.reject!(&:new_record?)
+        self.ticket_addition_deferred = true
+      end
+      yield
+    end
   end
 
   # Refreshes rank and rating from the European Go Database for the new pin.

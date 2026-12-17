@@ -4,7 +4,7 @@
 #
 #  id           :bigint           not null, primary key
 #  cancelled_at :datetime
-#  status       :string           default("submitted"), not null
+#  status       :string           default("draft"), not null
 #  created_at   :datetime         not null
 #  updated_at   :datetime         not null
 #  user_id      :bigint           not null
@@ -24,10 +24,9 @@ class Order < ApplicationRecord
   has_many :payments, dependent: :restrict_with_error
   has_paper_trail
 
-  validates :status, inclusion: { in: %w[draft submitted] }
+  validates :status, inclusion: { in: %w[draft submitted canceled] }
   validate :draft_is_unique_for_user, if: :draft?
   validate :submitted_order_has_products, if: :submitted?
-  validate :draft_cannot_have_payments, if: :draft?
   validate :lifecycle_changes_are_valid, on: :update
   validate :cancellation_changes_are_valid, if: :will_save_change_to_cancelled_at?
   validate :owner_cannot_change_with_products, on: :update
@@ -35,6 +34,7 @@ class Order < ApplicationRecord
 
   scope :drafts, -> { where(status: "draft") }
   scope :submitted, -> { where(status: "submitted") }
+  scope :history, -> { where(status: %w[submitted canceled]) }
 
   def draft?
     status == "draft"
@@ -45,11 +45,24 @@ class Order < ApplicationRecord
   end
 
   def cancelled?
-    cancelled_at.present?
+    status == "canceled" || cancelled_at.present?
   end
 
   def editable?
-    draft? && payments.none?
+    return false unless draft? && !cancelled?
+
+    if association(:payments).loaded?
+      payments.none? { |payment| payment.reconciliation_required? || payment.paid? || payment.status.in?(%w[open pending authorized]) }
+    else
+      !payments.where(reconciliation_required: true).exists? && !payments.pending_or_open.exists? && !payments.completed.exists?
+    end
+  end
+
+  def edit_restriction_message
+    return "Order has a payment under way and cannot be edited." if draft? && payments.pending_or_open.exists?
+    return "Order has a payment that needs review and cannot be edited." if draft? && payments.where(reconciliation_required: true).exists?
+
+    "Only draft Orders can be edited."
   end
 
   def membership_benefits_versions
@@ -61,6 +74,7 @@ class Order < ApplicationRecord
   def add_product_to_draft!(productable)
     with_lock do
       reload
+      raise ActiveRecord::RecordNotSaved, "Payment is underway; this basket cannot be changed." unless editable?
       products.create!(productable: productable)
     end
   end
@@ -69,6 +83,7 @@ class Order < ApplicationRecord
     new_owner.with_lock do
       with_lock do
         raise ActiveRecord::RecordNotSaved, "Only draft Orders can change owner." unless editable?
+        raise ActiveRecord::RecordNotSaved, "An Order with payment history cannot change owner." if payments.exists?
         if !clear_products && products.where(productable_type: %w[ParticipantTicket Donation FriendMembership]).exists?
           raise ActiveRecord::RecordNotSaved, "An Order with participant tickets or Friends products cannot change owner."
         end
@@ -128,8 +143,9 @@ class Order < ApplicationRecord
     end
   end
 
-  def submit!
+  def prepare_for_payment!
     with_lock do
+      raise ActiveRecord::RecordNotSaved, "This Order cannot be paid." unless editable?
       if friends_products_blocked?
         errors.add(:base, "Friends purchases are currently disabled")
         raise ActiveRecord::RecordInvalid.new(self)
@@ -158,11 +174,36 @@ class Order < ApplicationRecord
       end
 
       OrderRepricingService.call(order: self, date: Date.current)
-      @submitting = true
-      update!(status: "submitted")
-    ensure
-      @submitting = false
     end
+  end
+
+  def finalize_payment!(payment)
+    raise ActiveRecord::RecordNotSaved, "Payment does not belong to this Order." unless payment.order_id == id
+    raise ActiveRecord::RecordNotSaved, "Only a successful Payment can finalize an Order." unless payment.persisted? && payment.paid?
+    raise Payment::ReconciliationRequired, "This Order has a Payment requiring reviewed reconciliation." if payments.where(reconciliation_required: true).exists?
+    raise Payment::ReconciliationRequired, "Canceled Orders cannot be paid." if cancelled?
+    raise Payment::ReconciliationRequired, "Another Payment has already succeeded." if payments.completed.where.not(id: payment.id).exists?
+    if payments.pending_or_open.where.not(id: payment.id).exists?
+      Rails.logger.error("Payment #{payment.id} succeeded while another Payment for Order #{id} is active; reconciliation required")
+      raise Payment::ReconciliationRequired, "Another Payment is active; reconciliation is required."
+    end
+
+    if payment.order_snapshot.present?
+      current = PaymentOrderSnapshot.capture(self)
+      unless payment.order_snapshot == current && payment.amount_cents == total_cents
+        Rails.logger.error("Payment #{payment.id} does not match Order #{id}; reconciliation required")
+        raise Payment::ReconciliationRequired, "Payment and Order no longer match; reconciliation is required."
+      end
+    elsif draft?
+      raise Payment::ReconciliationRequired, "Payment snapshot is missing; reconciliation is required."
+    end
+
+    return if submitted? # Legacy unpaid submitted Orders remain supported until backfill.
+
+    @submitting = true
+    update!(status: "submitted")
+  ensure
+    @submitting = false
   end
 
   def friends_products_blocked?
@@ -219,9 +260,9 @@ class Order < ApplicationRecord
     return false unless submitted? && !cancelled?
 
     if association(:payments).loaded?
-      payments.none?(&:paid?) && payments.none? { |payment| payment.status.in?(%w[open pending authorized]) }
+      payments.none?(&:paid?) && payments.none?(&:reconciliation_required?) && payments.none? { |payment| payment.status.in?(%w[open pending authorized]) }
     else
-      !payments.completed.exists? && !payments.pending_or_open.exists?
+      !payments.completed.exists? && !payments.pending_or_open.exists? && !payments.where(reconciliation_required: true).exists?
     end
   end
 
@@ -270,6 +311,7 @@ class Order < ApplicationRecord
     if association(:payments).loaded?
       payment_records = payments.to_a
       return :closed if cancelled? || payment_records.any?(&:paid?)
+      return :pending if payment_records.any?(&:reconciliation_required?)
       return :pending if payment_records.any? { |payment| payment_processing?(payment) }
       return :resume if payment_records.any? { |payment| payment.status == "open" && payment.provider == "mollie" }
 
@@ -277,6 +319,7 @@ class Order < ApplicationRecord
     end
 
     return :closed if closed?
+    return :pending if payments.where(reconciliation_required: true).exists?
     return :pending if payments.where(status: %w[pending authorized]).exists? || payments.where(status: "open").where.not(provider: "mollie").exists?
     return :resume if payments.where(status: "open", provider: "mollie").exists?
 
@@ -296,6 +339,7 @@ class Order < ApplicationRecord
 
   def owner_cannot_change_with_products
     errors.add(:user, "cannot change while the order contains products") if will_save_change_to_user_id? && products.exists? && !@changing_draft_owner
+    errors.add(:user, "cannot change after a payment attempt") if will_save_change_to_user_id? && payments.exists?
   end
 
   def draft_is_unique_for_user
@@ -306,10 +350,6 @@ class Order < ApplicationRecord
 
   def submitted_order_has_products
     errors.add(:products, "must include at least one product") if products.empty?
-  end
-
-  def draft_cannot_have_payments
-    errors.add(:payments, "cannot be added to a draft order") if payments.exists?
   end
 
   def lifecycle_changes_are_valid

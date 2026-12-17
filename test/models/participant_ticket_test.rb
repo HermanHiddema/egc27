@@ -107,7 +107,7 @@ class ParticipantTicketTest < ActiveSupport::TestCase
     replacement = participant.add_ticket_to_draft_order!
     assert_equal replacement.price_for, replacement.product.price_cents
     assert_equal "canceled", participant.reload.status
-    replacement.order.submit!
+    replacement.order.update_column(:status, "submitted")
     replacement.order.payments.create!(amount_cents: replacement.order.total_cents, description: "Replacement", status: "paid")
     assert_equal "paid", participant.reload.status
     assert_not participant.can_purchase_ticket?
@@ -123,7 +123,7 @@ class ParticipantTicketTest < ActiveSupport::TestCase
     payments(:paid_payment).update!(amount_refunded_cents: ticket.order.total_cents)
     assert participant.reload.can_purchase_ticket?
     replacement = participant.add_ticket_to_draft_order!
-    replacement.order.submit!
+    replacement.order.update_column(:status, "submitted")
     replacement.order.payments.create!(amount_cents: replacement.order.total_cents, description: "Replacement", status: "paid")
     assert_equal "canceled", participant.reload.status
     assert replacement.reload.valid_admission?

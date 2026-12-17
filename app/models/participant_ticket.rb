@@ -78,5 +78,6 @@ class ParticipantTicket < ApplicationRecord
 
   def add_to_draft_order!
     participant.user.draft_order!.add_product_to_draft!(self)
+    participant.update_column(:ticket_addition_deferred, false) if participant.ticket_addition_deferred?
   end
 end

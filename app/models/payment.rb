@@ -8,9 +8,11 @@
 #  amount_refunded_cents     :integer          default(0)
 #  confirmation_sent         :boolean          default(FALSE), not null
 #  description               :string           not null
+#  order_snapshot            :jsonb
 #  payment_date              :date
 #  payment_method            :string
 #  provider                  :string           default("mollie"), not null
+#  reconciliation_required   :boolean          default(FALSE), not null
 #  reference                 :string
 #  status                    :string           default("open"), not null
 #  created_at                :datetime         not null
@@ -33,6 +35,7 @@
 #  fk_rails_...  (settlement_id => settlements.id)
 #
 class Payment < ApplicationRecord
+  class ReconciliationRequired < ActiveRecord::RecordNotSaved; end
   STATUSES = %w[open canceled pending authorized expired failed paid].freeze
   UNSUCCESSFUL_STATUSES = %w[canceled expired failed].freeze
   # Payments are normally handled by Mollie, but admins can also record payments
@@ -66,7 +69,7 @@ class Payment < ApplicationRecord
   validates :payment_method, inclusion: { in: MANUAL_PAYMENT_METHODS }, if: :manual?
   validates :amount_cents, numericality: { only_integer: true, greater_than: 0 }
   validate :covers_full_order_amount, if: :will_save_change_to_amount_cents?
-  validate :order_is_submitted
+  validate :amount_is_immutable, on: :update
   validate :friends_purchase_eligible, on: :create
   validates :amount_refunded_cents, :amount_charged_back_cents,
     numericality: { only_integer: true, greater_than_or_equal_to: 0 }, allow_nil: true
@@ -76,6 +79,7 @@ class Payment < ApplicationRecord
   validates :payment_date, presence: true, if: :manual?
   validates :payment_date, comparison: { less_than_or_equal_to: -> { Date.current }, message: "cannot be in the future" }, allow_nil: true, if: :manual?
   validate :paid_status_is_final, on: :update
+  validate :order_snapshot_is_immutable, on: :update
 
   scope :completed, -> { where(status: "paid") }
   # NULL denotes a legacy reversal whose amount is unknown.
@@ -92,8 +96,11 @@ class Payment < ApplicationRecord
   before_save :set_mollie_payment_date, if: :needs_mollie_payment_date?
   around_save :with_order_lock
   before_create :prevent_creation_on_closed_order
+  before_create :capture_order_snapshot
   before_update :prevent_reopening_paid_payment
+  after_save :finalize_paid_order, if: :became_paid?
   after_commit :reprice_order_after_terminal_attempt, on: :update
+  after_commit :add_deferred_participant_tickets, on: [:create, :update], if: :became_terminal?
 
   # Payments recorded manually by an admin can be created directly as paid, so
   # confirmations are sent both on create and on update.
@@ -144,6 +151,19 @@ class Payment < ApplicationRecord
   def self.sync_from_mollie_webhook(mollie_id)
     mollie_payment = Mollie::Payment.get(mollie_id)
     payment = find_by(mollie_payment_id: mollie_payment.id)
+    if payment.nil? && mollie_payment.try(:metadata).is_a?(Hash)
+      metadata = mollie_payment.metadata.with_indifferent_access
+      candidate = find_by(id: metadata[:payment_id], order_id: metadata[:order_id], provider: "mollie")
+      if candidate
+        candidate.order.with_lock do
+          candidate.reload
+          if candidate.mollie_payment_id.blank?
+            candidate.update!(mollie_payment_id: mollie_payment.id)
+          end
+          payment = candidate if candidate.mollie_payment_id == mollie_payment.id
+        end
+      end
+    end
     payment&.sync_from_mollie!(mollie_payment)
     payment
   end
@@ -269,11 +289,31 @@ class Payment < ApplicationRecord
   def sync_from_mollie!(mollie_payment)
     order.with_lock do
       reload
-      self.status = mollie_payment.status unless paid?
-      update_mollie_amount(:amount_refunded_cents, mollie_payment.try(:amount_refunded))
-      update_mollie_amount(:amount_charged_back_cents, mollie_payment.try(:amount_charged_back))
-      self.payment_method = mollie_reported_payment_method(mollie_payment) || payment_method
-      save!
+      begin
+        self.class.transaction(requires_new: true) do
+          if mollie_payment.status == "paid" && order_snapshot.present?
+            amount = mollie_payment.try(:amount)
+            value = mollie_amount_value(amount)
+            currency = if amount.respond_to?(:currency)
+              amount.currency
+            elsif amount.is_a?(Hash)
+              amount["currency"] || amount[:currency]
+            end
+            unless value && value * 100 == amount_cents && currency == "EUR"
+              raise ReconciliationRequired, "Mollie amount does not match the payment."
+            end
+          end
+          self.status = mollie_payment.status unless paid?
+          update_mollie_amount(:amount_refunded_cents, mollie_payment.try(:amount_refunded))
+          update_mollie_amount(:amount_charged_back_cents, mollie_payment.try(:amount_charged_back))
+          self.payment_method = mollie_reported_payment_method(mollie_payment) || payment_method
+          save!
+        end
+      rescue ReconciliationRequired => e
+        reload
+        update!(reconciliation_required: true)
+        Rails.logger.error("Payment #{id} needs reconciliation: #{e.message}")
+      end
     end
   end
 
@@ -292,14 +332,15 @@ class Payment < ApplicationRecord
   rescue Mollie::Exception => e
     Rails.logger.error "[Mollie] Error fetching payment status for #{mollie_payment_id}: #{e.message}"
     nil
+  rescue ReconciliationRequired => e
+    Rails.logger.error "[Mollie] Payment #{id} needs reconciliation: #{e.message}"
+    nil
   end
 
   # Refreshes this payment from Mollie and returns the checkout URL when the
   # checkout that was already started is still open. Returns nil for other
   # statuses or when the existing checkout has no URL.
   def resume_mollie_checkout!
-    raise ActiveRecord::RecordNotSaved, "Friends purchases are currently disabled" if order.friends_products_blocked?
-
     remote_payment = refresh_from_mollie!
 
     return if remote_payment.blank? || remote_payment.checkout_url.blank?
@@ -311,6 +352,8 @@ class Payment < ApplicationRecord
   # Starts a checkout at Mollie for this payment and returns its checkout URL.
   def start_mollie_checkout!(redirect_url:, webhook_url:)
     raise ActiveRecord::RecordNotSaved, "Friends purchases are currently disabled" if order.friends_products_blocked?
+    raise ActiveRecord::RecordNotSaved, "This Payment already has a Mollie checkout." if mollie_payment_id.present?
+    raise ActiveRecord::RecordNotSaved, "This Payment cannot start a checkout." unless persisted? && provider == "mollie" && status == "open"
 
     mollie_payment = Mollie::Payment.create(
       amount: { value: format("%d.%02d", amount_cents / 100, amount_cents % 100), currency: "EUR" },
@@ -319,8 +362,6 @@ class Payment < ApplicationRecord
       webhook_url: webhook_url,
       metadata: mollie_metadata
     )
-
-    raise Mollie::Exception, "No checkout URL was returned by Mollie." if mollie_payment.checkout_url.blank?
 
     update!(mollie_payment_id: mollie_payment.id)
 
@@ -335,6 +376,26 @@ class Payment < ApplicationRecord
 
   private
 
+  def capture_order_snapshot
+    self.order_snapshot = PaymentOrderSnapshot.capture(order)
+    return if order_snapshot.fetch("products").sum { |product| product.fetch("price_cents") } == amount_cents
+
+    errors.add(:amount_cents, "must equal the full order amount")
+    throw :abort
+  end
+
+  def amount_is_immutable
+    errors.add(:amount_cents, "cannot be changed after payment creation") if will_save_change_to_amount_cents?
+  end
+
+  def finalize_paid_order
+    order.finalize_payment!(self)
+  end
+
+  def order_snapshot_is_immutable
+    errors.add(:order_snapshot, "cannot be changed") if will_save_change_to_order_snapshot?
+  end
+
   def friends_purchase_eligible
     error = order&.friends_purchase_error
     errors.add(:base, error) if error
@@ -345,10 +406,13 @@ class Payment < ApplicationRecord
   end
 
   def prevent_creation_on_closed_order
-    return unless order.closed?
-
-    errors.add(:base, "A closed order cannot accept another payment")
-    throw :abort
+    if order.closed?
+      errors.add(:base, "A closed order cannot accept another payment")
+      throw :abort
+    elsif order.payments.where(reconciliation_required: true).exists? || order.payments.pending_or_open.exists?
+      errors.add(:base, "An active Payment already exists for this Order")
+      throw :abort
+    end
   end
 
   def prevent_reopening_paid_payment
@@ -369,6 +433,14 @@ class Payment < ApplicationRecord
     OrderRepricingService.call(order: order, date: Date.current)
   end
 
+  def became_terminal?
+    saved_change_to_status? && (paid? || unsuccessful?)
+  end
+
+  def add_deferred_participant_tickets
+    DeferredParticipantTickets.call(order.user)
+  end
+
   def update_mollie_amount(attribute, amount)
     value = mollie_amount_value(amount)
     self[attribute] = (value * 100).round if value
@@ -385,7 +457,10 @@ class Payment < ApplicationRecord
 
     return if value.blank?
 
-    BigDecimal(value.to_s)
+    decimal = BigDecimal(value.to_s)
+    decimal if decimal.finite?
+  rescue ArgumentError, TypeError
+    nil
   end
 
   # Read from the raw Mollie attributes because `method` is also the name of a
@@ -437,9 +512,5 @@ class Payment < ApplicationRecord
     return if amount_cents == order&.total_cents
 
     errors.add(:amount_cents, "must equal the full order amount")
-  end
-
-  def order_is_submitted
-    errors.add(:order, "must be submitted before payment") if order&.draft?
   end
 end

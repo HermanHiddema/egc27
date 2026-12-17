@@ -1,6 +1,11 @@
 <div class="container-wide py-12">
   <div class="max-w-xl mx-auto text-center">
-    <% if @payment&.paid? %>
+    <% if @payment&.reconciliation_required? %>
+      <div class="bg-brand-yellow-50 border border-brand-yellow-200 rounded-lg p-8 shadow-sm mb-6">
+        <h1 class="text-3xl font-bold text-brand-yellow-900 mb-2">Payment needs review</h1>
+        <p class="text-brand-yellow-800">Your payment needs to be reviewed. Please contact the organizers before trying to pay again.</p>
+      </div>
+    <% elsif @payment&.paid? %>
       <div class="bg-green-50 border border-green-200 rounded-lg p-8 shadow-sm mb-6">
         <div class="text-5xl mb-4">✓</div>
         <h1 class="text-3xl font-bold text-green-900 mb-2">Payment Successful!</h1>
@@ -13,7 +18,7 @@
       <div class="bg-brand-yellow-50 border border-brand-yellow-200 rounded-lg p-8 shadow-sm mb-6">
         <h1 class="text-3xl font-bold text-brand-yellow-900 mb-2">Payment Open</h1>
         <p class="text-brand-yellow-800 mb-4">Your payment has not been completed. You can continue it from your Order.</p>
-        <%= link_to "Continue payment", submitted_order_path(@payment.order), class: "btn-primary" %>
+        <%= link_to "Continue payment", (@payment.order.draft? ? order_path : submitted_order_path(@payment.order)), class: "btn-primary" %>
       </div>
     <% elsif @payment&.status.in?(%w[pending authorized]) %>
       <div class="bg-brand-yellow-50 border border-brand-yellow-200 rounded-lg p-8 shadow-sm mb-6">
@@ -30,7 +35,7 @@
         <p class="text-red-700 mb-4">
           Your payment was not completed (<%= @payment.status.humanize.downcase %>).
         </p>
-        <%= link_to "Try again", submitted_order_path(@payment.order), class: "btn-primary" %>
+        <%= link_to "Try again", (@payment.order.draft? ? order_path : submitted_order_path(@payment.order)), class: "btn-primary" %>
       </div>
     <% else %>
       <div class="bg-white border border-gray-200 rounded-lg p-8 shadow-sm mb-6">
@@ -41,7 +46,7 @@
       </div>
     <% end %>
 
-    <% if @payment&.paid? && current_user && !current_user.password_set? && @payment.participant&.user_id == current_user.id %>
+    <% if @payment&.paid? && !@payment.reconciliation_required? && current_user && !current_user.password_set? && @payment.participant&.user_id == current_user.id %>
       <div class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mb-6 text-left">
         <h2 class="text-lg font-semibold mb-2">Set a password?</h2>
         <p class="text-neutral-600 mb-4">
@@ -58,7 +63,7 @@
     <% end %>
 
     <% if @payment %>
-      <%= link_to "Back to Order", submitted_order_path(@payment.order), class: "text-brand-blue-600 hover:text-brand-red-600 text-sm" %>
+      <%= link_to "Back to Order", (@payment.order.draft? ? order_path : submitted_order_path(@payment.order)), class: "text-brand-blue-600 hover:text-brand-red-600 text-sm" %>
     <% elsif @payment&.participant.nil? && @payment&.hostel_booking %>
       <%= link_to "Back to hostel booking", hostel_booking_path(@payment.hostel_booking), class: "text-brand-blue-600 hover:text-brand-red-600 text-sm" %>
     <% else %>

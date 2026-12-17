@@ -120,7 +120,7 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
 
   test "canceled order detail shows a red status badge" do
     booking = create_booking_for(users(:one))
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     booking.order.cancel!
     sign_in users(:one)
 
@@ -132,7 +132,7 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
 
   test "submitted order links the hostel booking name and number to its details" do
     booking = create_booking_for(users(:one))
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     sign_in users(:one)
 
     get submitted_order_path(booking.order)
@@ -301,7 +301,7 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
       participant = create_player_for(users(:one))
       create_booking_for(users(:one))
       order = participant.draft_ticket.order
-      order.submit!
+      order.update_column(:status, "submitted")
       old_total = order.total_cents
       order.payments.create!(status: "failed", amount_cents: old_total, description: "Failed attempt")
     end
@@ -330,7 +330,7 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     Payment.where(id: payments(:open_payment).id).update_all(status: "paid")
     orders(:three).cancel!
     outstanding = create_player_for(users(:one)).draft_ticket.order
-    outstanding.submit!
+    outstanding.update_column(:status, "submitted")
 
     get submitted_orders_path(outstanding: 1)
 
@@ -342,7 +342,7 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
 
   test "past orders loads retry prices without queries per order" do
     sign_in users(:one)
-    create_player_for(users(:one)).draft_ticket.order.submit!
+    create_player_for(users(:one)).draft_ticket.order.update_column(:status, "submitted")
     get submitted_orders_path
 
     count_queries = lambda do
@@ -357,7 +357,7 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     end
 
     initial_count = count_queries.call
-    2.times { create_player_for(users(:one)).draft_ticket.order.submit! }
+    2.times { create_player_for(users(:one)).draft_ticket.order.update_column(:status, "submitted") }
     assert_equal initial_count, count_queries.call
   end
 
@@ -367,7 +367,7 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     displayed_total = nil
     travel_to Time.zone.local(2027, 1, 31, 12) do
       order = create_player_for(users(:one)).draft_ticket.order
-      order.submit!
+      order.update_column(:status, "submitted")
       displayed_total = order.total_cents
       order.payments.create!(status: "failed", amount_cents: displayed_total, description: "Failed attempt")
       get submitted_orders_path
@@ -573,6 +573,7 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:one)
     order = orders(:one)
     active = payments(:open_payment)
+    active.update_column(:status, "failed")
     unsuccessful = Payment.create!(order: order, amount_cents: order.total_cents, description: "Later attempt", status: "expired", created_at: active.created_at + 1.minute)
 
     %w[open pending authorized].each do |status|

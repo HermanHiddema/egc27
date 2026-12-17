@@ -23,7 +23,7 @@ class Admin::OrderProductsController < ApplicationController
   def set_product
     @admin_basket = true
     @order = Order.find(params[:order_id])
-    return redirect_to admin_order_path(@order), alert: "Only draft Orders can be edited." unless @order.editable?
+    return redirect_to admin_order_path(@order), alert: @order.edit_restriction_message unless @order.editable?
 
     @product = @order.products.where(productable_type: "ParticipantTicket").find(params[:id])
     @participant = @product.productable.participant

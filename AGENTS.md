@@ -56,6 +56,11 @@ When the user expresses a new coding/UI/process preference in chat:
 4. If a new preference conflicts with an existing one, replace the old rule and note the new default.
 
 ## Current User Preferences Captured
+- Keep new Orders in draft until a full Payment succeeds; lock baskets during active payments and preserve unsuccessful attempts and their product snapshots.
+- Allow participant registration and Visitor-to-Player conversion during an active basket payment; defer automatic tickets until the basket can be edited.
+- In the locked User basket, explain that a saved participant can be paid for after the current Order payment completes.
+- In a locked User basket, link to Mollie's payment-status explanation and offer the Mollie checkout when the payment is open.
+- Explain when an Admin cannot edit a draft because payment is underway; explain missing checkout links in development without assuming an uncertain real payment was simulated.
 - Show clear unknown-email feedback on the forgot-password form; account enumeration is accepted for this flow.
 - Keep participant date UX aligned with European day-before-month expectations.
 - Keep portrait payment price tables compact enough for Euro amounts; show only the pass type in the participant payment summary, right-aligned.
@@ -140,6 +145,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - When displaying a player's payment status without a current ticket, show the latest canceled ticket Order if one exists; keep this fallback separate from admission and purchase eligibility.
 - Make each Admin Payments overview row clickable to open its Payment detail, while preserving links to related records.
 - On Admin Payment details, label the return link “Back to payments” and preserve overview sorting and filtering when arriving from the overview.
+- Omit the current Order total from Admin Payment details; the linked Order shows its total.
 - In Admin Payments, show payment status using shared status colors and offer a Not paid filter covering every non-paid status.
 - Make Admin participant overview rows clickable; show the registering User on participant details and identify each Order’s ticket in parentheses.
 - On Admin Order details, link each participant ticket and participant name to their respective detail pages.

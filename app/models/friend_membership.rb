@@ -51,7 +51,7 @@ class FriendMembership < ApplicationRecord
   end
 
   def refresh_benefits_version!(version)
-    raise ActiveRecord::RecordNotSaved, "Only draft memberships can refresh benefits" unless order&.draft?
+    raise ActiveRecord::RecordNotSaved, "Only editable draft memberships can refresh benefits" unless order&.editable?
 
     @refreshing_benefits = true
     update!(benefits_version: version)
