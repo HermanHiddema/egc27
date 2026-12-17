@@ -1,7 +1,7 @@
 <% content_for :title, "My hostel bookings – EGC 2027" %>
 <div class="container-wide py-12">
   <div class="flex justify-between items-center mb-8 gap-4">
-    <div><h1 class="text-4xl font-bold">My hostel bookings</h1><p class="mt-2 text-neutral-700">Hostel beds and breakfast booked with your account.</p></div>
+    <div><h1 class="text-4xl font-bold">My hostel bookings</h1><p class="mt-2 text-neutral-700">Hostel beds and breakfast booked by you</p></div>
     <%= link_to "Book hostel beds", new_hostel_booking_path, class: "btn-primary" %>
   </div>
   <%= render "overview", bookings: @hostel_bookings, admin: false %>

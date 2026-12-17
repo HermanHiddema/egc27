@@ -21,7 +21,7 @@
         <ul class="list-disc pl-5 mb-5"><% resolver.combined_entitlements.each do |benefit| %><li><%= benefit.fetch("quantity") %> × <%= benefit.fetch("description") %><% if benefit["duration_minutes"] %> (<%= benefit["duration_minutes"] %> minutes)<% end %></li><% end %></ul>
         <h3 class="font-semibold mb-2">Packages by membership</h3>
         <% resolver.benefits_by_membership.each do |membership, benefits| %>
-          <div class="mb-4"><p class="font-medium"><%= membership.tier.capitalize %> · benefits <%= membership.benefits_version %></p>
+          <div class="mb-4"><p class="font-medium"><%= membership.tier.capitalize %></p>
             <ul class="list-disc pl-5 text-sm"><% benefits.each do |benefit| %><li><%= benefit.fetch("quantity") %> × <%= benefit.fetch("description") %><% if benefit["duration_minutes"] %> (<%= benefit["duration_minutes"] %> minutes)<% end %></li><% end %></ul>
           </div>
         <% end %>

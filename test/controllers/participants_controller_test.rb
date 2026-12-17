@@ -83,6 +83,8 @@ class ParticipantsControllerTest < ActionDispatch::IntegrationTest
     get mine_participants_path
 
     assert_redirected_to participant_path(participants(:two))
+    follow_redirect!
+    assert_select "a[href=?]", new_participant_path, text: "Add another participant"
   end
 
   test "user menu shows singular registration link for one participant" do

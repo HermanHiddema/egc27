@@ -6,7 +6,7 @@ require "test_helper"
 #
 #  id           :bigint           not null, primary key
 #  cancelled_at :datetime
-#  status       :string           default("submitted"), not null
+#  status       :string           default("draft"), not null
 #  created_at   :datetime         not null
 #  updated_at   :datetime         not null
 #  user_id      :bigint           not null

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_11_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_000003) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -232,12 +232,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_120000) do
   create_table "orders", force: :cascade do |t|
     t.datetime "cancelled_at"
     t.datetime "created_at", null: false
-    t.string "status", default: "submitted", null: false
+    t.string "status", default: "draft", null: false
     t.datetime "updated_at", null: false
     t.bigint "user_id", null: false
     t.index ["user_id"], name: "index_orders_on_user_id"
     t.index ["user_id"], name: "index_orders_one_draft_per_user", unique: true, where: "((status)::text = 'draft'::text)"
-    t.check_constraint "status::text = ANY (ARRAY['draft'::character varying, 'submitted'::character varying]::text[])", name: "orders_status_valid"
+    t.check_constraint "status::text <> 'canceled'::text OR cancelled_at IS NOT NULL", name: "canceled_orders_have_timestamp"
+    t.check_constraint "status::text = ANY (ARRAY['draft'::character varying, 'submitted'::character varying, 'canceled'::character varying]::text[])", name: "orders_status_valid"
   end
 
   create_table "pages", force: :cascade do |t|
@@ -279,6 +280,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_120000) do
     t.integer "rank"
     t.integer "rating"
     t.boolean "second_week", default: true
+    t.boolean "ticket_addition_deferred", default: false, null: false
     t.datetime "updated_at", null: false
     t.bigint "user_id", null: false
     t.uuid "uuid", default: -> { "gen_random_uuid()" }, null: false
@@ -303,9 +305,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_120000) do
     t.string "description", null: false
     t.string "mollie_payment_id"
     t.bigint "order_id", null: false
+    t.jsonb "order_snapshot"
     t.date "payment_date"
     t.string "payment_method"
     t.string "provider", default: "mollie", null: false
+    t.boolean "reconciliation_required", default: false, null: false
     t.string "reference"
     t.bigint "settlement_id"
     t.string "status", default: "open", null: false

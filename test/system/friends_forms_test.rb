@@ -22,14 +22,33 @@ class FriendsFormsTest < ApplicationSystemTestCase
     assert_field "Other amount in euros", with: "35", disabled: false
   end
 
+  test "custom donation amount accepts only digits" do
+    visit new_donation_order_path
+    choose "Other:"
+    field = find_field("Other amount in euros")
+    field.send_keys("12.00")
+    assert_field "Other amount in euros", with: "1200"
+    field.send_keys(:backspace, :backspace, "a", ",", "5")
+    assert_field "Other amount in euros", with: "125"
+
+    page.execute_script("arguments[0].value = '25.50'; arguments[0].dispatchEvent(new Event('input', { bubbles: true }))", field.native)
+    assert_field "Other amount in euros", with: "125"
+  end
+
+  test "Friends information anchor opens near the top of the page" do
+    visit friends_path(anchor: "friends")
+    assert_selector "#friends > h1", text: "Support the EGC"
+    assert_operator page.evaluate_script("window.scrollY"), :<=, 50
+  end
+
   test "Friends tiers and recognition controls can be selected" do
     visit new_membership_order_path
     find("label", text: "Bronze").click
     assert_selector "input[name='friend_membership[tier]'][value='bronze']:checked", visible: :all
     mark = find("#friend_membership_show_badge + svg", visible: :all)
     assert_equal "0", mark.style("opacity")["opacity"]
-    check "Show my Friends badge"
-    assert_checked_field "Show my Friends badge"
+    check "Show my online and physical conference badges"
+    assert_checked_field "Show my online and physical conference badges"
     assert_equal "1", mark.style("opacity")["opacity"]
     assert_text "After production deadlines, physical or printed materials can not be changed to reflect changes here"
   end

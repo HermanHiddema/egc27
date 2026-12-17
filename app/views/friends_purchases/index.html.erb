@@ -11,7 +11,7 @@
             <p class="font-semibold"><%= link_to(item.is_a?(FriendMembership) ? "#{item.tier.capitalize} membership ##{item.id}" : "Donation ##{item.id}", item, class: "text-brand-blue-700 underline") %> · <%= item.participant.first_name %> <%= item.participant.last_name %></p>
             <p><%= Settlement.format_cents(product.price_cents) %> · <%= link_to "Order ##{order.id}", (order.draft? ? order_path : submitted_order_path(order)), class: "text-brand-blue-700 underline" %> · <%= order.draft? ? "Basket item" : item.purchase_status %></p>
             <%= render "friends_purchases/reversals", payments: order.payments %>
-            <% if item.is_a?(FriendMembership) %><p>Benefits <%= item.benefits_version %> · Badge: <%= item.show_badge? ? "Yes" : "No" %></p><% end %>
+            <% if item.is_a?(FriendMembership) %><p>Online and physical conference badges: <%= item.show_badge? ? "Yes" : "No" %></p><% end %>
             <p>Sponsor list: <%= item.show_in_sponsor_list? ? "Yes" : "No" %></p>
           </li>
         <% end %>

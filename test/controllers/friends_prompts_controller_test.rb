@@ -18,8 +18,8 @@ class FriendsPromptsControllerTest < ActionDispatch::IntegrationTest
       get order_path
       assert_select "dialog[aria-labelledby=friends-prompt-title]", 1
       assert_select "meta[name=turbo-cache-control][content=no-cache]"
-      assert_select "a[href=?][target=_blank][rel=?]", friends_path, "noopener noreferrer", text: "Learn more about Friends (opens in a new tab)"
-      assert_select "a[href=?][target=_blank][rel=?]", friends_path, "noopener noreferrer", text: "Learn more about Donations (opens in a new tab)"
+      assert_select "a[href=?][target=_blank][rel=?]", friends_path(anchor: "friends"), "noopener noreferrer", text: "Learn more about Friends (opens in a new tab)"
+      assert_select "a[href=?][target=_blank][rel=?]", friends_path(anchor: "donations"), "noopener noreferrer", text: "Learn more about Donations (opens in a new tab)"
     end
     assert_empty @user.orders.drafts
   end
@@ -113,7 +113,7 @@ class FriendsPromptsControllerTest < ActionDispatch::IntegrationTest
     post friends_prompt_order_path, params: { choice: "show", participant_id: participant.uuid }
     follow_redirect!
     assert_select "select[name='friend_membership[participant_id]'] option[selected][value=?]", participant.uuid
-    assert_select "a[href=?][target=_blank][rel=?]", friends_path, "noopener noreferrer", text: "Learn more about Friends (opens in a new tab)"
+    assert_select "a[href=?][target=_blank][rel=?]", friends_path(anchor: "friends"), "noopener noreferrer", text: "Learn more about Friends (opens in a new tab)"
     assert_match "Friends memberships support EGC 2027", response.body
     get order_path
     assert_select "dialog[aria-labelledby=friends-prompt-title]", 0
@@ -143,7 +143,7 @@ class FriendsPromptsControllerTest < ActionDispatch::IntegrationTest
 
   test "donation form explains donations and returning suppresses only one invitation" do
     get new_donation_order_path
-    assert_select "a[href=?][target=_blank][rel=?]", friends_path, "noopener noreferrer", text: "Learn more about Donations (opens in a new tab)"
+    assert_select "a[href=?][target=_blank][rel=?]", friends_path(anchor: "donations"), "noopener noreferrer", text: "Learn more about Donations (opens in a new tab)"
     assert_match "Donations support EGC 2027", response.body
     assert_select "[role=alert]", text: "true", count: 0
     get order_path

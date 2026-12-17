@@ -21,7 +21,7 @@
     <%= form_with url: friend_membership_recognition_admin_participant_path(@membership.participant, membership_id: @membership.id), method: :patch, class: "space-y-3" do |form| %>
       <div><%= hidden_field_tag "friend_membership[show_badge]", "0" %><label><%= check_box_tag "friend_membership[show_badge]", "1", @membership.show_badge? %> Show Friends badge</label></div>
       <div><%= hidden_field_tag "friend_membership[show_in_sponsor_list]", "0" %><label><%= check_box_tag "friend_membership[show_in_sponsor_list]", "1", @membership.show_in_sponsor_list? %> Include in Friends/sponsor list</label></div>
-      <%= form.submit "Save recognition", class: "btn-secondary text-sm" %>
+      <%= form.submit "Update preferences", class: "btn-secondary text-sm" %>
     <% end %>
   </section>
 </div>

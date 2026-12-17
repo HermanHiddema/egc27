@@ -45,7 +45,7 @@ class FriendMembershipsControllerTest < ActionDispatch::IntegrationTest
     get friend_membership_path(membership)
     assert_response :success
     assert_match "50.00", response.body
-    assert_match "Show my Friends badge:", response.body
+    assert_match "Show my online and physical conference badges:", response.body
     assert_select "a[href=?]", submitted_order_path(membership.order), text: "Order ##{membership.order.id}"
 
     sign_out users(:one)
@@ -82,8 +82,18 @@ class FriendMembershipsControllerTest < ActionDispatch::IntegrationTest
 
     get admin_friend_membership_path(membership)
     assert_response :success
-    assert_select "form[action=?]", friend_membership_recognition_admin_participant_path(@participant, membership_id: membership.id)
+    assert_select "form[action=?] input[type=submit][value=?]", friend_membership_recognition_admin_participant_path(@participant, membership_id: membership.id), "Update preferences"
     assert_no_match "This is not the active membership", response.body
+  end
+
+  test "Admin donation recognition uses the preferences button label" do
+    donation = Donation.create!(participant: @participant)
+    @participant.user.draft_order!.products.create!(productable: donation, price_cents: 2_000)
+    sign_out users(:one)
+    sign_in users(:admin)
+
+    get admin_participant_path(@participant)
+    assert_select "form[action=?] input[type=submit][value=?]", donation_recognition_admin_participant_path(@participant, donation_id: donation.id), "Update preferences"
   end
 
   test "Admin inactive membership corrections explain active visibility and preserve financial details" do
