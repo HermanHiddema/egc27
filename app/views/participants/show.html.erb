@@ -10,6 +10,7 @@
               <span class="participant-back-mobile">Back</span>
             <% end %>
           <% end %>
+          <%= link_to "Add another participant", new_participant_path, class: "btn-primary" unless @has_multiple_participants %>
           <%= link_to "Edit", edit_participant_path(@participant), class: "btn-primary" %>
         </div>
       <% end %>

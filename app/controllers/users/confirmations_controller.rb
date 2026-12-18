@@ -16,6 +16,10 @@ module Users
         sign_in(resource)
         session.delete(:confirmed_registration_user_id)
         session[:confirmed_registration_user_id] = resource.id if !resource.password_set? && resource.participants.exists?
+        if FriendsProgram.enabled? && !resource.friends_prompt_opted_out? && !resource.password_set?
+          visitor = resource.participants.where(participant_type: "visitor").order(:created_at, :id).first
+          session[:visitor_friends_prompt] = { "user_id" => resource.id, "participant_id" => visitor.uuid } if visitor
+        end
         set_flash_message!(:notice, :confirmed)
         # Redirect to password setup - use Devise's standard path
         redirect_to edit_user_registration_path

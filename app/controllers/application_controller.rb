@@ -27,6 +27,19 @@ class ApplicationController < ActionController::Base
     Rails.cache.write(dismissed_outstanding_orders_cache_key, outstanding_orders.map(&:id), expires_in: 1.year)
   end
 
+  def visitor_friends_prompt
+    return if devise_controller? || !user_signed_in? || request.headers["Purpose"] == "prefetch" || request.headers["Sec-Purpose"].to_s.include?("prefetch") || request.headers["X-Sec-Purpose"].to_s.include?("prefetch")
+    pending = session[:visitor_friends_prompt]
+    return unless pending && pending["user_id"] == current_user.id
+
+    session.delete(:visitor_friends_prompt)
+    return unless FriendsProgram.enabled? && !current_user.friends_prompt_opted_out?
+    return if controller_path == "orders" && action_name == "show"
+
+    current_user.participants.find_by(uuid: pending["participant_id"])
+  end
+  helper_method :visitor_friends_prompt
+
   protected
 
   def dismissed_outstanding_orders_cache_key

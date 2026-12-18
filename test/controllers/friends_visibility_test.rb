@@ -21,9 +21,11 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
         assert_includes response.body, benefit["description"] unless benefit["id"].in?(%w[welcome_drink bossche_bol])
       end
     end
-    assert_includes response.body, "version #{FriendsProgram::CURRENT_BENEFITS_VERSION.delete_prefix('v')}"
-    assert_select "h2", text: "Friend memberships"
-    assert_select "a[href=?]", sponsors_path(anchor: "friends-and-donors"), text: "Friends/sponsor list"
+    assert_not_includes response.body, "version #{FriendsProgram::CURRENT_BENEFITS_VERSION.delete_prefix('v')}"
+    assert_select "h1", text: "Support the EGC"
+    assert_select "section h2", text: "Friends of DraGo"
+    assert_select "section#donations h2", text: "Donations"
+    assert_select "a[href=?]", sponsors_path(anchor: "friends-and-donors"), text: "Friends/sponsor list", minimum: 1
     assert_select "a[href=?]", new_participant_path, text: "Register to donate"
   end
 
@@ -83,7 +85,7 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
     donation = Donation.find_by!(participant: @participant)
     get friends_purchases_path
     assert_response :success
-    assert_select "#user-menu a", text: "My donations and memberships"
+    assert_select "#user-menu a", text: "My donations and benefits"
     assert_includes response.body, "Basket item"
     assert_select "a[href=?]", donation_path(donation)
     get donation_path(donation)
@@ -127,7 +129,8 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
   test "tier cards are links only for signed in users and preselect valid tiers" do
     get friends_path
     assert_select "a[href^=?]", new_membership_order_path, count: 0
-    assert_select "section.bg-amber-100"
+    assert_select "section[class*='bg-[#eabf9b]']", text: /Bronze/
+    assert_select "section[class*='bg-[#ffe49a]']", text: /Gold/
     sign_in users(:one)
     get friends_path
     FriendsProgram::TIERS.each_key do |tier|
@@ -141,24 +144,35 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
     assert_select "input[name=?][checked]", "friend_membership[tier]", count: 1
   end
 
-  test "who is here contains sponsors and the flag controlled Friends link" do
+  test "support is a top-level link beside Contact and sponsors remains under Who is here" do
     menu = menus(:primary)
     who = menu.menu_items.create!(label: "Who is here", url: "#", position: 20)
     sponsor = menu.menu_items.create!(label: "Sponsors", url: "/sponsors", position: 21)
+    menu.menu_items.create!(label: "Contact", url: "/contact", position: 22)
     get friends_path
     assert_select "details", text: /Who is here/ do
       assert_select "a[href=?]", sponsors_path, text: "Sponsors", count: 1
-      assert_select "a[href=?]", friends_path, text: "Friends of DraGo", count: 1
+      assert_select "a[href=?]", friends_path, count: 0
     end
     assert_select "#menu-item-#{who.id}" do
       assert_select "a[href=?]", sponsors_path, text: "Sponsors", count: 1
-      assert_select "a[href=?]", friends_path, text: "Friends of DraGo", count: 1
+      assert_select "a[href=?]", friends_path, count: 0
     end
+    assert_select "#site-menu-panel a[href='/contact'] + a[href=?]", friends_path, text: "Support the EGC", count: 2
     assert_nil sponsor.reload.parent_id
+
     ENV.delete("FRIENDS_ENABLED")
     get sponsors_path
-    assert_select "#menu-item-#{who.id} a[href=?]", friends_path, count: 0
+    assert_select "#site-menu-panel a[href=?]", friends_path, count: 0
     assert_select "#menu-item-#{who.id} a[href=?]", sponsors_path, count: 1
+    sign_in users(:admin)
+    get sponsors_path
+    assert_select "#site-menu-panel a[href='/contact'] + a[href=?]", friends_path, text: "Support the EGC", count: 2
+  end
+
+  test "support remains available when the header has no Contact item" do
+    get friends_path
+    assert_select "#site-menu-panel a[href=?]", friends_path, text: "Support the EGC", count: 2
   end
 
   test "account menu places join immediately before sign out and empty sections say None" do
@@ -166,6 +180,27 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
     get friends_purchases_path
     assert_select "#user-menu > a:last-of-type", text: "Join Friends"
     assert_select "section p", text: "None", count: 2
+  end
+
+  test "header donation link respects authentication and availability" do
+    get friends_path
+    assert_select "a.header-action-link[href=?]", friends_path(anchor: "donations"), text: "Donate"
+    sign_in users(:one)
+    get friends_path
+    assert_select "a.header-action-link[href=?]", new_donation_order_path, text: "Donate"
+    ENV.delete("FRIENDS_ENABLED")
+    get participants_path
+    assert_select "a.header-action-link", text: "Donate", count: 0
+    sign_out users(:one)
+    sign_in users(:admin)
+    get participants_path
+    assert_select "a.header-action-link[href=?]", new_donation_order_path, text: "Donate"
+  end
+
+  test "online badges link to Friends information" do
+    paid_membership("white", show_badge: true)
+    get participants_path
+    assert_select "a[href=?] img[alt=?]", friends_path, "Friends of DraGo - White"
   end
 
   private

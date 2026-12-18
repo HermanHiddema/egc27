@@ -6,6 +6,7 @@ class FriendsProductsController < ApplicationController
 
   def new_donation
     suppress_prompt_on_return
+    @form_values = { participant_id: @participants.find { |participant| participant.uuid == params[:participant_id] }&.uuid } if params[:participant_id].present?
     render :new_donation
   end
 
@@ -26,7 +27,7 @@ class FriendsProductsController < ApplicationController
       raise ArgumentError, "Choose a preset donation amount or Other."
     end
     amount = attrs[:amount_option] == "other" ? attrs[:custom_amount] : attrs[:amount_option]
-    cents = decimal_amount_cents(amount)
+    cents = whole_euro_amount_cents(amount)
     FriendsPurchaseService.add_donation!(order: @order, participant:, amount_cents: cents, actor: current_user,
       show_in_sponsor_list: attrs[:show_in_sponsor_list] == "1")
     flash[:friends_prompt_dismissed] = true
@@ -40,7 +41,7 @@ class FriendsProductsController < ApplicationController
   def new_membership
     suppress_prompt_on_return
     @form_values = { tier: FriendsProgram::TIERS.key?(params[:tier]) ? params[:tier] : "bronze" }
-    @form_values[:participant_id] = @participants.find { |participant| participant.uuid == params[:participant_id] }&.uuid
+    @form_values[:participant_id] = @participants.find { |participant| participant.uuid == params[:participant_id] }&.uuid if params[:participant_id].present?
     render :new_membership
   end
 
@@ -77,7 +78,13 @@ class FriendsProductsController < ApplicationController
 
   def set_participants
     @participants = @order.user.participants.includes(friend_memberships: { product: { order: :payments } }).order(:last_name, :first_name).to_a
-    @default_participant_id = @participants.one? ? @participants.first.uuid : nil
+    @default_participant_id = if controller_path.start_with?("admin/")
+      @participants.first.uuid if @participants.one?
+    elsif action_name.in?(%w[new_donation create_donation])
+      @participants.min_by { |participant| [participant.created_at, participant.id] }&.uuid
+    else
+      @participants.select { |participant| participant.friend_memberships.empty? }.min_by { |participant| [participant.created_at, participant.id] }&.uuid
+    end
   end
 
   def set_friends_return_destination
@@ -96,14 +103,12 @@ class FriendsProductsController < ApplicationController
     order_path
   end
 
-  def decimal_amount_cents(value)
-    decimal = BigDecimal(value.to_s)
-    unless decimal.finite? && decimal.between?(BigDecimal("0.01"), BigDecimal("1000000")) && (decimal * 100).frac.zero?
-      raise ArgumentError, "Enter a valid euro amount."
+  def whole_euro_amount_cents(value)
+    amount = value.to_s
+    unless amount.match?(/\A[0-9]+\z/) && amount.to_i.between?(1, 1_000_000)
+      raise ArgumentError, "Enter a positive whole euro amount."
     end
 
-    (decimal * 100).to_i
-  rescue ArgumentError
-    raise ArgumentError, "Enter a valid euro amount."
+    amount.to_i * 100
   end
 end

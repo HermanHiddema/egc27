@@ -60,7 +60,7 @@ DraGo's Summer Festival
         </div>
 
         <div data-header-shrink-target="actions" class="header-actions flex flex-col items-end gap-1 lg:flex-row lg:items-center lg:gap-4">
-          <%= link_to "Newsletter", newsletter_signup_path, class: "header-action-link btn-primary bg-green-600 hover:bg-green-700 focus:ring-green-500" %>
+          <%= link_to "Donate", (user_signed_in? ? new_donation_order_path : friends_path(anchor: "donations")), class: "header-action-link btn-primary bg-green-600 hover:bg-green-700 focus:ring-green-500" if friends_visible? %>
           <%= link_to new_participant_path, class: "header-action-link btn-primary bg-green-600 hover:bg-green-700 focus:ring-green-500" do %>
             Register<span class="header-register-now" data-header-shrink-target="registerNow"> now</span>
           <% end %>
@@ -91,7 +91,7 @@ DraGo's Summer Festival
                     <%= link_to registration_link[:label], registration_link[:path], class: "block px-4 py-2 text-sm text-brand-yellow-300 hover:text-brand-yellow-400 transition-colors" %>
                   <% end %>
                   <% if Product.where(order_id: current_user.orders.select(:id), productable_type: %w[Donation FriendMembership]).exists? %>
-                    <%= link_to "My donations and memberships", friends_purchases_path, class: "block px-4 py-2 text-sm text-brand-yellow-300 hover:text-brand-yellow-400" %>
+                    <%= link_to "My donations and benefits", friends_purchases_path, class: "block px-4 py-2 text-sm text-brand-yellow-300 hover:text-brand-yellow-400" %>
                   <% end %>
                   <%= link_to "My hostel bookings", hostel_bookings_path, class: "block px-4 py-2 text-sm text-brand-yellow-300 hover:text-brand-yellow-400 transition-colors" %>
                   <% if current_user.can_edit? %>
@@ -165,6 +165,9 @@ DraGo's Summer Festival
           </div>
         </div>
       <% end %>
+
+      <% if (visitor_prompt_participant = visitor_friends_prompt) %><% @friends_prompt_participant = visitor_prompt_participant %><% @visitor_friends_prompt = true %><% end %>
+      <%= render "orders/friends_prompt" if @visitor_friends_prompt %>
 
       <!-- Main Content -->
       <main class="pt-8 pb-24">

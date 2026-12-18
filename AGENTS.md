@@ -66,7 +66,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - Country selector should support autocomplete with ISO alpha-2 semantics.
 - Taiwan display name: `Chinese Taipei (Taiwan)`.
 - Prefer standard Rails resource/controller naming; avoid custom controller names like `*ManagementController`.
-- In the top bar, keep Newsletter and Register now CTAs green while reusing btn-primary for size and shape.
+- In the top bar, keep Donate and Register now CTAs green while reusing btn-primary for size and shape.
 - Keep the User menu button on one line by truncating long names, and remove “now” from Register now before truncating the User name when the header is crowded.
 - Mark mandatory form fields with a trailing asterisk in the label (e.g. `Email *`) consistently across all forms.
 - On mobile, keep search as a top-level item in the menu bar, place the hamburger icon on the left, and make only the left half of the bar toggle the navigation panel.
@@ -181,7 +181,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - Exclude legacy hostel booking Orders from the registration-to-draft conversion; those bookings were submitted with commitment to pay.
 
 - On Admin participant details, label notices for other registrations “Other Participants from the same User” and avoid repeated headings when expanding notices.
-- In Friends and donation forms, align round visibility checkboxes with their labels, show a green check inside the green circle when selected, and place explanations below; show missing required fields clearly.
+- In Friends and donation forms, align square visibility checkboxes with their labels, show a green check inside the green circle when selected, and place explanations below; show missing required fields clearly.
 - Place the donation Other amount beside its option and disable it for preset amounts. Show Friends tiers as light, tier-colored rounded buttons.
 - In Friends forms, use “After production deadlines, physical or printed materials can not be changed to reflect changes here”. For disabled Friends basket checkout, say “Admin preview only. Submission and payment are disabled until Friends features are enabled.”
 - Include Cancel links back to the originating basket on Friends and donation forms, and combine required-field errors into grammatical sentences.
@@ -195,10 +195,10 @@ When the user expresses a new coding/UI/process preference in chat:
 - When Friends is enabled, the empty basket message should read “Add a participant ticket, hostel booking, or other product to get started”.
 - In User submitted Orders and Admin Order details, link Friends membership labels to membership details and participant names to participant details. Separate Friends and Donations on participant details with a line above Donations.
 - In the Admin Orders overview, keep the Products column free of links and label Friends products “Donation” and “<tier> membership”.
-- Place Sponsors and Friends of DraGo under Who is here; put Join Friends immediately above Sign out in the User menu.
+- Place Sponsors under Who is here and Support the EGC as a top-level navigation item beside Contact; put Join Friends immediately above Sign out in the User menu.
 - Use the membership form tier colors on the Friends page, with signed-in tier cards linking to the preselected membership form.
 - When Friends purchase forms are opened from the Friends page, preserve that origin in Cancel links; link Friends/sponsor-list references to the acknowledged names on Sponsors.
-- Preselect the participant in Friends purchase forms when the Order owner has exactly one participant; preserve an explicit selection on validation errors.
+- Preselect the oldest participant in User donation forms regardless of memberships; in Friends membership forms, preselect the oldest participant without a membership. Preserve explicit selections and validation errors.
 
 - Center the Friends invitation popup in the viewport, including on mobile.
 
@@ -217,3 +217,15 @@ When the user expresses a new coding/UI/process preference in chat:
 - Show the empty User basket message inside the product block instead of below it.
 - Show the selected Friends tier's current benefits beneath the tier selector and above the visibility checkboxes.
 - Clearly separate product-type sections in the User basket; use subtler separators between products of the same type.
+
+- Title the Friends information page ‘Support the EGC’; use online badge and physical conference badge terminology, hide benefits versions from Users, and accept only positive whole euros for custom donations and allow only digits in the amount field.
+
+- Use a darker Bronze tier color that is clearly distinct from Gold, consistently across tier cards, selectors and online badges.
+
+- Link Friends badges and information links to /friends without an anchor, so they open at the top of the page.
+
+- Use a warm Gold tier color consistently across tier cards, selectors and online badges, distinct from Bronze.
+
+- Label Admin donation and Friends membership recognition actions ‘Update preferences’.
+
+- Leave extra space above the Friends and Donations action buttons on the Support the EGC page.

@@ -1,17 +1,12 @@
 module FriendsHelper
   TIER_CARD_CLASSES = {
     "white" => "border-neutral-400 bg-white text-neutral-900",
-    "bronze" => "border-amber-400 bg-amber-100 text-amber-950",
+    "bronze" => "border-orange-400 bg-[#eabf9b] text-orange-950",
     "silver" => "border-slate-400 bg-slate-100 text-slate-900",
-    "gold" => "border-yellow-400 bg-yellow-100 text-yellow-950"
+    "gold" => "border-amber-400 bg-[#ffe49a] text-amber-950"
   }.freeze
 
-  TIER_BADGE_CLASSES = {
-    "white" => "border-gray-300 bg-white text-gray-800",
-    "bronze" => "border-amber-500 bg-amber-100 text-amber-900",
-    "silver" => "border-slate-400 bg-slate-100 text-slate-900",
-    "gold" => "border-yellow-500 bg-yellow-100 text-yellow-900"
-  }.freeze
+  TIER_BADGE_CLASSES = TIER_CARD_CLASSES
 
   def public_friend_badge(participant)
     return unless friends_visible?
@@ -20,7 +15,9 @@ module FriendsHelper
     return unless membership&.show_badge?
 
     label = "Friends of DraGo - #{membership.tier.capitalize}"
-    image_tag "friends/badges/#{membership.tier}.svg", alt: label, title: label, class: "inline-block h-4 w-4 align-middle ml-1"
+    link_to friends_path, title: label, aria: { label: label }, class: "inline-block align-middle ml-1" do
+      image_tag "friends/badges/#{membership.tier}.svg", alt: label, class: "h-4 w-4"
+    end
   end
 
   def participant_order_status(order)
