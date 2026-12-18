@@ -99,14 +99,14 @@ class FriendsPromptTest < ApplicationSystemTestCase
   test "Friends page forms suppress a direct basket visit but not a later visit after cancel" do
     ["Join Friends", "Donate"].each do |link_text|
       visit friends_path
-      click_link link_text, exact_text: true
+      within("main") { click_link link_text, exact_text: true }
       assert_selector "h1", text: (link_text == "Donate" ? "Add donation" : "Join Friends program")
       find("a[title='My shopping basket']", visible: true).click
       assert_current_path order_path
       assert_no_selector "dialog[open]"
 
       visit friends_path
-      click_link link_text, exact_text: true
+      within("main") { click_link link_text, exact_text: true }
       assert_selector "h1", text: (link_text == "Donate" ? "Add donation" : "Join Friends program")
       click_link "Cancel"
       assert_current_path friends_path
@@ -117,6 +117,8 @@ class FriendsPromptTest < ApplicationSystemTestCase
 
   test "browser history restores each Friends form without reopening the invitation" do
     ["Join Friends", "Add donation"].each do |link_text|
+      visit friends_path
+      assert_selector "main h1", text: "Support the EGC"
       visit order_path
       find("dialog[open]").send_keys(:escape)
       click_link link_text, exact_text: true
@@ -124,15 +126,18 @@ class FriendsPromptTest < ApplicationSystemTestCase
       assert_current_path order_path
       assert_no_selector "dialog[open]"
       page.go_back
-      assert_link "Cancel"
+      assert_selector "main h1", text: (link_text == "Join Friends" ? "Join Friends program" : "Add donation")
       page.go_back
       assert_current_path order_path
+      assert_selector "main h1", text: "My shopping basket"
       assert_no_selector "dialog[open]"
       visit friends_path
+      assert_selector "main h1", text: "Support the EGC"
       visit order_path
       assert_selector "dialog[open]"
     end
   end
+
   test "adding a Bronze membership returns to the basket without reopening the prompt" do
     visit order_path
     click_button "Show me"
