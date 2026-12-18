@@ -135,7 +135,8 @@ When the user expresses a new coding/UI/process preference in chat:
 - In Admin Orders, label the draft section “Orders still in draft”, group filters within “Submitted Orders”, and preserve sorting and status filters when returning from Order details.
 - On the Admin Orders overview, show Orders still in draft as a collapsed disclosure with the same heading size as Deleted draft Orders.
 
-- Derive Participant status from User confirmation and valid paid tickets; allow canceled as the sole Admin override, independent of financial records.
+- Derive Player status from valid paid tickets, provisional tickets and User confirmation; without either ticket the status is canceled. Visitors do not require tickets. Allow canceled as the sole Admin override, independent of financial records.
+- Keep snapshot-less, active Mollie payments on legacy submitted Orders provisional for Participant status until reconciliation and the Ticket 3 backfill are complete.
 - Label participant status columns “Participant status”; shorten “Participation canceled” to “Canceled”, and place participant actions on the detail page.
 - Show the effective participant status with the shared colored badge on the Admin participant edit form.
 - In Admin participants, use a collapsible checkbox filter for participant status, preserve all overview filters and sorting when returning from participant or payment editing, and use compact rectangular badges.

@@ -183,6 +183,7 @@ end
   end
 
   test "admin sees all participants with email, status and edit link" do
+    orders(:unconfirmed).update_column(:status, "draft")
     sign_in users(:admin)
     get admin_participants_path
 
@@ -382,6 +383,7 @@ end
   end
 
   test "admin can filter by status pending" do
+    orders(:unconfirmed).update_column(:status, "draft")
     sign_in users(:admin)
     get admin_participants_path(status: "unconfirmed")
 
@@ -411,10 +413,10 @@ end
     assert_no_match "Bob Jones", response.body
     assert_no_match participants(:four).email, response.body
 
-    get admin_participants_path(status: "email_confirmed", sort: "status")
+    get admin_participants_path(status: "canceled", sort: "status")
     assert_match "Bob Jones", response.body
     assert_match participants(:four).email, response.body
-    assert_select "tbody tr", text: /Bob Jones.*Confirmed/m
+    assert_select "tbody tr", text: /Bob Jones.*Canceled/m
 
     get admin_participants_path(sort: "status", direction: "asc")
     statuses = css_select("tbody tr td:nth-child(7)").map { |cell| cell.text.strip }
