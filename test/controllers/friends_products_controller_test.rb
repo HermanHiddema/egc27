@@ -32,7 +32,6 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='friend_membership[tier]'][value=silver][checked]"
   end
 
-
   test "membership preview uses current tier benefits and preserves a selected tier after errors" do
     ENV["FRIENDS_ENABLED"] = "true"
     sign_in users(:one)
@@ -65,13 +64,13 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "forms leave participant unselected when the account has several participants" do
+  test "forms select the oldest participant without a membership" do
     ENV["FRIENDS_ENABLED"] = "true"
     sign_in users(:one)
     [new_donation_order_path, new_membership_order_path].each do |path|
       get path
       assert_response :success
-      assert_select "select[name$='[participant_id]'] option[selected][value!='']", count: 0
+      assert_select "select[name$='[participant_id]'] option[selected][value=?]", users(:one).participants.order(:created_at, :id).first.uuid
     end
   end
 
@@ -103,11 +102,11 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     ENV["FRIENDS_ENABLED"] = "true"
     sign_in users(:one)
     assert_difference ["Donation.count", "Product.count"], 1 do
-      post create_donation_order_path, params: { donation: { participant_id: participants(:one).uuid, amount_option: "other", custom_amount: "37.50", show_in_sponsor_list: "1" } }
+      post create_donation_order_path, params: { donation: { participant_id: participants(:one).uuid, amount_option: "other", custom_amount: "37", show_in_sponsor_list: "1" } }
     end
     assert_redirected_to order_path
     product = users(:one).orders.drafts.sole.products.find_by!(productable_type: "Donation")
-    assert_equal 3_750, product.price_cents
+    assert_equal 3_700, product.price_cents
     assert product.productable.show_in_sponsor_list?
     get order_path
     assert_response :success
@@ -376,5 +375,56 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     } }
     assert_redirected_to admin_order_path(order)
     assert_equal 2_000, order.payments.completed.sole.amount_cents
+  end
+  test "custom donations require positive whole euros" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    %w[0 -5 25.50 25,50 1e2 abc].each do |amount|
+      assert_no_difference ["Order.count", "Donation.count", "Product.count"] do
+        post create_donation_order_path, params: { donation: { participant_id: participants(:one).uuid, amount_option: "other", custom_amount: amount } }
+      end
+      assert_response :unprocessable_entity
+      assert_match "positive whole euro amount", response.body
+    end
+  end
+
+  test "explicit participant overrides the default and blank selection survives errors" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    [new_donation_order_path, new_membership_order_path].each do |path|
+      get path, params: { participant_id: participants(:three).uuid }
+      assert_select "select[name$='[participant_id]'] option[selected][value=?]", participants(:three).uuid
+    end
+    post create_membership_order_path, params: { friend_membership: { participant_id: "", tier: "bronze" } }
+    assert_select "select[name='friend_membership[participant_id]'] option[selected][value='']"
+  end
+
+  test "donations select the oldest participant regardless of memberships" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    people = users(:one).participants.order(:created_at, :id).to_a
+    FriendMembership.create!(participant: people.first, tier: "white")
+
+    get new_donation_order_path
+    assert_select "select[name='donation[participant_id]'] option[selected][value=?]", people.first.uuid
+    get new_membership_order_path
+    assert_select "select[name='friend_membership[participant_id]'] option[selected][value=?]", people.second.uuid
+
+    people.drop(1).each { |person| FriendMembership.create!(participant: person, tier: "white") }
+    get new_donation_order_path
+    assert_select "select[name='donation[participant_id]'] option[selected][value=?]", people.first.uuid
+    get new_membership_order_path
+    assert_select "select[name='friend_membership[participant_id]'] option[selected][value!='']", count: 0
+  end
+
+  test "recognition controls are square and custom donation uses a numeric text input" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+    get new_membership_order_path
+    assert_select "input[type=checkbox][name='friend_membership[show_badge]'].rounded-sm"
+    assert_select "input[type=checkbox][name='friend_membership[show_in_sponsor_list]'].rounded-sm"
+    get new_donation_order_path
+    assert_select "input[type=checkbox][name='donation[show_in_sponsor_list]'].rounded-sm"
+    assert_select "input[type=text][name='donation[custom_amount]'][inputmode=numeric]"
   end
 end

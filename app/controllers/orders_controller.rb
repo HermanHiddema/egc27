@@ -30,7 +30,7 @@ class OrdersController < ApplicationController
       redirect_to new_membership_order_path(participant_id: participant&.uuid), status: :see_other
     else
       flash[:friends_prompt_dismissed] = true
-      redirect_to order_path, status: :see_other
+      redirect_to(params[:visitor_prompt] == "1" && (participant = current_user.participants.find_by(uuid: params[:participant_id])) ? participant_path(participant) : order_path, status: :see_other)
     end
   end
 

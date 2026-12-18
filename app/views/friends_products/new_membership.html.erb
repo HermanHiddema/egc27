@@ -7,7 +7,7 @@
   <%= form_with url: (admin ? create_membership_admin_order_path(@order) : create_membership_order_path), scope: :friend_membership, class: "bg-white rounded border p-6 space-y-5", data: { controller: "membership-benefits" }, html: { novalidate: true } do |form| %>
     <%= hidden_field_tag :from, "friends" if @return_to_friends %>
     <p>Friends memberships support EGC 2027 and offer benefits at different tiers. <%= link_to "Learn more about Friends (opens in a new tab)", friends_path, target: "_blank", rel: "noopener noreferrer", class: "text-brand-blue-700 underline" %>.</p>
-    <div><%= form.label :participant_id, "Participant *", class: "block font-semibold" %><%= form.select :participant_id, @participants.map { |p| ["#{p.first_name} #{p.last_name}#{(active = FriendBenefits.new(p).active_membership) ? " · current #{active.tier.capitalize}" : ""}", p.uuid] }, { prompt: "Choose participant", selected: values[:participant_id].presence || @default_participant_id }, required: true, class: "w-full border rounded p-2" %></div>
+    <div><%= form.label :participant_id, "Participant *", class: "block font-semibold" %><%= form.select :participant_id, @participants.map { |p| ["#{p.first_name} #{p.last_name}#{(active = FriendBenefits.new(p).active_membership) ? " · current #{active.tier.capitalize}" : ""}", p.uuid] }, { prompt: "Choose participant", selected: values.key?(:participant_id) ? values[:participant_id] : @default_participant_id }, required: true, class: "w-full border rounded p-2" %></div>
     <fieldset>
       <legend class="font-semibold mb-2">Friends tier *</legend>
       <div class="flex flex-wrap gap-3">
@@ -33,7 +33,7 @@
     </div>
     <div class="flex items-start gap-3">
       <%= render "friends_products/visibility_checkbox", form: form, attribute: :show_badge, checked: values[:show_badge] == "1" %>
-      <div><%= form.label :show_badge, "Show my Friends badge", class: "font-semibold cursor-pointer" %><p class="text-sm text-neutral-700">Display my Friends tier badge beside my name on the EGC website, and use the special Friends design for my physical conference badge.</p></div>
+      <div><%= form.label :show_badge, "Show my online and physical conference badges", class: "font-semibold cursor-pointer" %><p class="text-sm text-neutral-700">Display my online badge beside my name on the EGC website, and use the Friends design for my physical conference badge.</p></div>
     </div>
     <div class="flex items-start gap-3">
       <%= render "friends_products/visibility_checkbox", form: form, attribute: :show_in_sponsor_list, checked: values[:show_in_sponsor_list] == "1" %>

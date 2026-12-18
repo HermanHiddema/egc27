@@ -106,4 +106,48 @@ class UserConfirmationTest < ActionDispatch::IntegrationTest
       assert user.reload.confirmed?
     end
   end
+  test "a newly confirmed visitor sees the invitation once on their registration" do
+    previous = ENV["FRIENDS_ENABLED"]
+    ENV["FRIENDS_ENABLED"] = "true"
+    user = registration(participant_type: "visitor")
+    get user_confirmation_path, params: { confirmation_token: user.confirmation_token }
+    post skip_user_password_path
+    follow_redirect!
+    follow_redirect!
+    assert_select "dialog", text: /How about joining the Friends of DraGo/
+    assert_select "input[name=participant_id][value=?]", user.participants.sole.uuid
+    get participant_path(user.participants.sole)
+    assert_select "dialog", text: /How about joining the Friends of DraGo/, count: 0
+  ensure
+    previous ? ENV["FRIENDS_ENABLED"] = previous : ENV.delete("FRIENDS_ENABLED")
+  end
+
+  test "visitor invitation honors opt out and persists dismissal" do
+    previous = ENV["FRIENDS_ENABLED"]
+    ENV["FRIENDS_ENABLED"] = "true"
+    user = registration(participant_type: "visitor")
+    get user_confirmation_path, params: { confirmation_token: user.confirmation_token }
+    post skip_user_password_path
+    follow_redirect!
+    follow_redirect!
+    post friends_prompt_order_path, params: { choice: "dismiss", opt_out: "1", visitor_prompt: "1", participant_id: user.participants.sole.uuid }
+    assert_redirected_to participant_path(user.participants.sole)
+    assert user.reload.friends_prompt_opted_out?
+    follow_redirect!
+    assert_select "dialog", text: /How about joining the Friends of DraGo/, count: 0
+  ensure
+    previous ? ENV["FRIENDS_ENABLED"] = previous : ENV.delete("FRIENDS_ENABLED")
+  end
+
+  test "visitor confirmation does not show the invitation when Friends is disabled" do
+    previous = ENV.delete("FRIENDS_ENABLED")
+    user = registration(participant_type: "visitor")
+    get user_confirmation_path, params: { confirmation_token: user.confirmation_token }
+    post skip_user_password_path
+    follow_redirect!
+    follow_redirect!
+    assert_select "dialog", text: /How about joining the Friends of DraGo/, count: 0
+  ensure
+    previous ? ENV["FRIENDS_ENABLED"] = previous : ENV.delete("FRIENDS_ENABLED")
+  end
 end

@@ -31,7 +31,7 @@ class CalendarEventsAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "regular user cannot click schedule events to edit" do
-    sign_in users(:one)
+    devise_sign_in users(:one)
     calendar_event = CalendarEvent.create!(
       title: "Schedule Access Check",
       starts_at: Time.zone.parse("2027-07-24 12:00"),
@@ -46,7 +46,7 @@ class CalendarEventsAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "editor can click schedule events to edit" do
-    sign_in users(:editor)
+    devise_sign_in users(:editor)
     calendar_event = CalendarEvent.create!(
       title: "Editor Schedule Access",
       starts_at: Time.zone.parse("2027-07-24 14:00"),
@@ -61,13 +61,13 @@ class CalendarEventsAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "regular user cannot access new calendar event" do
-    sign_in users(:one)
+    devise_sign_in users(:one)
     get new_calendar_event_path
     assert_redirected_to root_path
   end
 
   test "regular user cannot create calendar event" do
-    sign_in users(:one)
+    devise_sign_in users(:one)
     assert_no_difference "CalendarEvent.count" do
       post calendar_events_path, params: {
         calendar_event: {
@@ -81,13 +81,13 @@ class CalendarEventsAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "regular user cannot edit calendar event" do
-    sign_in users(:one)
+    devise_sign_in users(:one)
     get edit_calendar_event_path(calendar_events(:one))
     assert_redirected_to root_path
   end
 
   test "regular user cannot update calendar event" do
-    sign_in users(:one)
+    devise_sign_in users(:one)
     patch calendar_event_path(calendar_events(:one)), params: {
       calendar_event: { title: "Changed" }
     }
@@ -96,7 +96,7 @@ class CalendarEventsAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "regular user cannot destroy calendar event" do
-    sign_in users(:one)
+    devise_sign_in users(:one)
     assert_no_difference "CalendarEvent.count" do
       delete calendar_event_path(calendar_events(:one))
     end
@@ -105,7 +105,7 @@ class CalendarEventsAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "regular user does not see calendar event management buttons" do
-    sign_in users(:one)
+    devise_sign_in users(:one)
 
     calendar_event_date = calendar_events(:one).starts_at.to_date
     [
@@ -128,7 +128,7 @@ class CalendarEventsAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "editor sees calendar create and edit buttons but not delete" do
-    sign_in users(:editor)
+    devise_sign_in users(:editor)
 
     calendar_event_date = calendar_events(:one).starts_at.to_date
     [
@@ -151,7 +151,7 @@ class CalendarEventsAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "admin sees calendar event delete button" do
-    sign_in users(:admin)
+    devise_sign_in users(:admin)
 
     get calendar_event_path(calendar_events(:one))
     assert_response :success
@@ -160,13 +160,13 @@ class CalendarEventsAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "editor can access new calendar event" do
-    sign_in users(:editor)
+    devise_sign_in users(:editor)
     get new_calendar_event_path
     assert_response :success
   end
 
   test "editor can create calendar event" do
-    sign_in users(:editor)
+    devise_sign_in users(:editor)
     assert_difference "CalendarEvent.count", 1 do
       post calendar_events_path, params: {
         calendar_event: {
@@ -182,7 +182,7 @@ class CalendarEventsAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "calendar event forms use European dates and reject invalid times" do
-    sign_in users(:editor)
+    devise_sign_in users(:editor)
     assert_difference "CalendarEvent.count", 1 do
       post calendar_events_path, params: {
         calendar_event: { title: "European calendar date", starts_at: "04/05/2027 10:15", ends_at: "04/05/2027 11:30" }
@@ -204,14 +204,14 @@ class CalendarEventsAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "editor can edit calendar event" do
-    sign_in users(:editor)
+    devise_sign_in users(:editor)
     get edit_calendar_event_path(calendar_events(:one))
     assert_response :success
     assert_select "form[action='#{calendar_event_path(calendar_events(:one))}'] button", text: "Delete Event", count: 0
   end
 
   test "editor can update calendar event and returns to schedule" do
-    sign_in users(:editor)
+    devise_sign_in users(:editor)
 
     patch calendar_event_path(calendar_events(:one)), params: {
       calendar_event: { title: "Changed by editor" }
@@ -222,7 +222,7 @@ class CalendarEventsAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "editor cannot destroy calendar event" do
-    sign_in users(:editor)
+    devise_sign_in users(:editor)
     assert_no_difference "CalendarEvent.count" do
       delete calendar_event_path(calendar_events(:one))
     end
@@ -231,20 +231,20 @@ class CalendarEventsAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "admin can access new calendar event" do
-    sign_in users(:admin)
+    devise_sign_in users(:admin)
     get new_calendar_event_path
     assert_response :success
   end
 
   test "admin can edit calendar event" do
-    sign_in users(:admin)
+    devise_sign_in users(:admin)
     get edit_calendar_event_path(calendar_events(:one))
     assert_response :success
     assert_select "form[action='#{calendar_event_path(calendar_events(:one))}'] button", text: "Delete Event", count: 1
   end
 
   test "admin can destroy calendar event" do
-    sign_in users(:admin)
+    devise_sign_in users(:admin)
     assert_difference "CalendarEvent.count", -1 do
       delete calendar_event_path(calendar_events(:one))
     end
