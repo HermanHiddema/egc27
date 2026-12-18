@@ -222,7 +222,7 @@ When the user expresses a new coding/UI/process preference in chat:
 
 - Use a darker Bronze tier color that is clearly distinct from Gold, consistently across tier cards, selectors and online badges.
 
-- Place the Support the EGC page’s Friends anchor at the top of the page, so badge links show the introduction.
+- Link Friends badges and information links to /friends without an anchor, so they open at the top of the page.
 
 - Use a warm Gold tier color consistently across tier cards, selectors and online badges, distinct from Bronze.
 

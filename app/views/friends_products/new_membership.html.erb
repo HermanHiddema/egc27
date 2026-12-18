@@ -6,7 +6,7 @@
   <% unless FriendsProgram.enabled? %><p class="rounded bg-amber-50 p-4 mb-4 text-amber-900">Admin preview only. Checkout is disabled until Friends is enabled.</p><% end %>
   <%= form_with url: (admin ? create_membership_admin_order_path(@order) : create_membership_order_path), scope: :friend_membership, class: "bg-white rounded border p-6 space-y-5", data: { controller: "membership-benefits" }, html: { novalidate: true } do |form| %>
     <%= hidden_field_tag :from, "friends" if @return_to_friends %>
-    <p>Friends memberships support EGC 2027 and offer benefits at different tiers. <%= link_to "Learn more about Friends (opens in a new tab)", friends_path(anchor: "friends"), target: "_blank", rel: "noopener noreferrer", class: "text-brand-blue-700 underline" %>.</p>
+    <p>Friends memberships support EGC 2027 and offer benefits at different tiers. <%= link_to "Learn more about Friends (opens in a new tab)", friends_path, target: "_blank", rel: "noopener noreferrer", class: "text-brand-blue-700 underline" %>.</p>
     <div><%= form.label :participant_id, "Participant *", class: "block font-semibold" %><%= form.select :participant_id, @participants.map { |p| ["#{p.first_name} #{p.last_name}#{(active = FriendBenefits.new(p).active_membership) ? " · current #{active.tier.capitalize}" : ""}", p.uuid] }, { prompt: "Choose participant", selected: values.key?(:participant_id) ? values[:participant_id] : @default_participant_id }, required: true, class: "w-full border rounded p-2" %></div>
     <fieldset>
       <legend class="font-semibold mb-2">Friends tier *</legend>

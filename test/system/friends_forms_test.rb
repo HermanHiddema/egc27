@@ -35,12 +35,6 @@ class FriendsFormsTest < ApplicationSystemTestCase
     assert_field "Other amount in euros", with: "125"
   end
 
-  test "Friends information anchor opens near the top of the page" do
-    visit friends_path(anchor: "friends")
-    assert_selector "#friends > h1", text: "Support the EGC"
-    assert_operator page.evaluate_script("window.scrollY"), :<=, 50
-  end
-
   test "Friends tiers and recognition controls can be selected" do
     visit new_membership_order_path
     find("label", text: "Bronze").click

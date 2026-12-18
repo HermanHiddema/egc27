@@ -22,8 +22,8 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
       end
     end
     assert_not_includes response.body, "version #{FriendsProgram::CURRENT_BENEFITS_VERSION.delete_prefix('v')}"
-    assert_select "#friends > h1", text: "Support the EGC"
-    assert_select "#friends section h2", text: "Friends of DraGo"
+    assert_select "h1", text: "Support the EGC"
+    assert_select "section h2", text: "Friends of DraGo"
     assert_select "section#donations h2", text: "Donations"
     assert_select "a[href=?]", sponsors_path(anchor: "friends-and-donors"), text: "Friends/sponsor list", minimum: 1
     assert_select "a[href=?]", new_participant_path, text: "Register to donate"
@@ -200,7 +200,7 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
   test "online badges link to Friends information" do
     paid_membership("white", show_badge: true)
     get participants_path
-    assert_select "a[href=?] img[alt=?]", friends_path(anchor: "friends"), "Friends of DraGo - White"
+    assert_select "a[href=?] img[alt=?]", friends_path, "Friends of DraGo - White"
   end
 
   private

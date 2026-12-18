@@ -15,7 +15,7 @@ module FriendsHelper
     return unless membership&.show_badge?
 
     label = "Friends of DraGo - #{membership.tier.capitalize}"
-    link_to friends_path(anchor: "friends"), title: label, aria: { label: label }, class: "inline-block align-middle ml-1" do
+    link_to friends_path, title: label, aria: { label: label }, class: "inline-block align-middle ml-1" do
       image_tag "friends/badges/#{membership.tier}.svg", alt: label, class: "h-4 w-4"
     end
   end

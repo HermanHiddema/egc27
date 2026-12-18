@@ -5,7 +5,7 @@
         <h2 id="friends-prompt-title" class="text-xl font-bold">How about joining the Friends of DraGo?</h2>
         <button type="submit" name="choice" value="dismiss" aria-label="Close Friends invitation" class="text-2xl leading-none cursor-pointer">&times;</button>
       </div>
-      <p id="friends-prompt-description">Support EGC 2027 and enjoy special Friends benefits! <%= link_to "Learn more about Friends (opens in a new tab)", friends_path(anchor: "friends"), target: "_blank", rel: "noopener noreferrer", class: "underline" %>.</p>
+      <p id="friends-prompt-description">Support EGC 2027 and enjoy special Friends benefits! <%= link_to "Learn more about Friends (opens in a new tab)", friends_path, target: "_blank", rel: "noopener noreferrer", class: "underline" %>.</p>
       <%= hidden_field_tag :participant_id, @friends_prompt_participant&.uuid %>
       <%= hidden_field_tag :visitor_prompt, "1" if @visitor_friends_prompt %>
       <label class="flex items-center gap-2"><%= check_box_tag :opt_out, "1", false %> Don't show this again</label>
