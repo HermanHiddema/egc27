@@ -21,7 +21,8 @@ class AdminParticipantStatusTooltipTest < ApplicationSystemTestCase
     assert_no_selector popup
     button.click
     assert_selector popup
-    find("h1").click
+    # The popover stays at least 8px from the viewport edges; click the header background.
+    page.driver.browser.action.move_to_location(2, 2).click.perform
     assert_no_selector popup
     button.click
     assert_selector popup

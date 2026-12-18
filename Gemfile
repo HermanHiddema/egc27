@@ -5,9 +5,9 @@ gem "rails", "~> 8.1.4", ">= 8.1.4.1"
 # The modern asset pipeline for Rails [https://github.com/rails/propshaft]
 gem "propshaft"
 # Use PostgreSQL as the database for Active Record
-gem "pg", ">= 1.5"
+gem "pg", ">= 1.7.1"
 # Use the Puma web server [https://github.com/puma/puma]
-gem "puma", ">= 5.0"
+gem "puma", ">= 8.2.0"
 # Use JavaScript with ESM import maps [https://github.com/rails/importmap-rails]
 gem "importmap-rails"
 # Hotwire's SPA-like page accelerator [https://turbo.hotwired.dev]
@@ -45,7 +45,7 @@ gem "solid_queue"
 gem "solid_cable"
 
 # Reduces boot times through caching; required in config/boot.rb
-gem "bootsnap", require: false
+gem "bootsnap", ">= 1.27.0", require: false
 
 # Deploy this application anywhere as a Docker container [https://kamal-deploy.org]
 gem "kamal", require: false
@@ -62,9 +62,18 @@ gem "ruby-vips", ">= 2.1"
 # Use AWS S3 for Active Storage in production (Railway S3-compatible bucket)
 gem "aws-sdk-s3", require: false
 
+# Documentation tooling rdoc dependency
+gem "erb", ">= 6.1.0"
+
+# Minimum versions for indirect dependencies
+gem "io-console", ">= 0.9.6", require: false
+gem "prism", ">= 2.3.0", require: false
+gem "rbs", ">= 4.3.0", require: false
+gem "reline", ">= 0.8.0", require: false
+
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
-  gem "debug", platforms: %i[ mri windows ], require: "debug/prelude"
+  gem "debug", ">=1.11.2", platforms: %i[ mri windows ], require: "debug/prelude"
 
   # Audits gems for known security defects (use config/bundler-audit.yml to ignore issues)
   gem "bundler-audit", require: false
@@ -97,8 +106,8 @@ end
 group :test do
   # Use system testing [https://guides.rubyonrails.org/testing.html#system-testing]
   gem "capybara"
-  gem "selenium-webdriver"
+  gem "selenium-webdriver", ">= 4.55.0"
 end
 
 gem "paper_trail", "~> 17.0"
-gem "crass", ">= 1.0.8"
+gem "crass", ">= 1.0.10"
