@@ -83,7 +83,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - In the participant Contact Information card, show the guest email explanation and existing-account warning full width below the field row.
 - On phones, make the tournament schedule selectable by day and show a readable selected-day agenda; keep weekly calendar columns horizontally navigable.
 - On mobile, only the blue menu/search bar stays sticky; keep the red brand header compact, with smaller buttons and logo in portrait.
-- Keep event dates visible in the mobile header; in landscape, stack the dates beside a small logo and align the action buttons horizontally when space allows.
+- In the mobile header, use a small logo; in portrait show “European Go Congress 2027” and “The Netherlands, 24 July - 7 August” beside it, with right-aligned action buttons below. Retain the compact landscape layout.
 - Make date selection update the schedule directly without a separate submit button, and show event category colors in mobile agendas.
 - Show the Fun Go explanation at the bottom of the desktop tournament schedule and in mobile agendas only on dates that include a Fun Go event; use a contextual “Back to events” link when editing calendar events.
 - Keep the month calendar page removed; use the tournament schedule and day/week/list views instead.
@@ -235,3 +235,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - Label Admin donation and Friends membership recognition actions ‘Update preferences’.
 
 - Leave extra space above the Friends and Donations action buttons on the Support the EGC page.
+
+- Hide the homepage registration block’s dragon image on mobile while retaining the registration button and recently registered list.
+
+- On the mobile homepage, show notices, the registration button, one recent news item, recently registered participants, and sponsors in that order.

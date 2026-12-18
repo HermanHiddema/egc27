@@ -129,9 +129,9 @@ GEM
       logger (~> 1.5)
     concurrent-ruby (1.3.8)
     connection_pool (3.0.3)
-    crass (1.0.9)
+    crass (1.0.10)
     date (3.5.1)
-    debug (1.11.2)
+    debug (1.12.0)
       irb (~> 1.10)
       reline (>= 0.3.8)
     devise (5.0.4)
@@ -238,7 +238,6 @@ GEM
     marcel (1.2.1)
     matrix (0.4.3)
     mini_mime (1.1.5)
-    mini_portile2 (2.8.9)
     minitest (6.1.0)
       drb (~> 2.0)
       prism (>= 1.5, < 3)
@@ -266,9 +265,6 @@ GEM
     net-ssh (7.3.10)
       logger
     nio4r (2.7.5)
-    nokogiri (1.19.7)
-      mini_portile2 (~> 2.8.2)
-      racc (~> 1.4)
     nokogiri (1.19.7-aarch64-linux-gnu)
       racc (~> 1.4)
     nokogiri (1.19.7-aarch64-linux-musl)
@@ -301,7 +297,6 @@ GEM
     pp (0.6.4)
       prettyprint
     prettyprint (0.2.1)
-    prism (2.3.0)
     prism (2.3.0-aarch64-linux-gnu)
     prism (2.3.0-aarch64-linux-musl)
     prism (2.3.0-arm-linux-gnu)
@@ -498,17 +493,19 @@ DEPENDENCIES
   annotaterb
   aws-sdk-s3
   bcrypt (~> 3.1.7)
-  bootsnap
+  bootsnap (>= 1.27.0)
   brakeman
   bundler-audit
   capybara
-  crass (>= 1.0.8)
-  debug
+  crass (>= 1.0.10)
+  debug (>= 1.11.2)
   devise
   devise-passwordless
+  erb (>= 6.1.0)
   hotwire-livereload
   image_processing (~> 2.3)
   importmap-rails
+  io-console (>= 0.9.6)
   jbuilder
   kamal
   letter_opener
@@ -517,15 +514,18 @@ DEPENDENCIES
   mollie-api-ruby
   net-ssh (>= 7.3.6)
   paper_trail (~> 17.0)
-  pg (>= 1.5)
+  pg (>= 1.7.1)
   pg_search
+  prism (>= 2.3.0)
   propshaft
-  puma (>= 5.0)
+  puma (>= 8.2.0)
   rack-attack
   rails (~> 8.1.4, >= 8.1.4.1)
+  rbs (>= 4.3.0)
+  reline (>= 0.8.0)
   rubocop-rails-omakase
   ruby-vips (>= 2.1)
-  selenium-webdriver
+  selenium-webdriver (>= 4.55.0)
   solid_cable
   solid_cache
   solid_queue
