@@ -174,9 +174,9 @@ class Participant < ApplicationRecord
       .order(created_at: :desc, id: :desc).first
   end
 
-  def latest_refunded_ticket_order
+  def latest_reversed_ticket_order
     participant_tickets.filter_map do |ticket|
-      ticket.product&.order if ticket.invalidated_by_full_refund?
+      ticket.product&.order if ticket.invalidated_by_full_reversal?
     end.max_by { |order| [order.created_at, order.id] }
   end
 
@@ -184,7 +184,7 @@ class Participant < ApplicationRecord
     return false unless player?
     return false if valid_admission?
     return false if participant_tickets.joins(product: { order: :payments })
-      .where(orders: { cancelled_at: nil }).merge(Payment.pending_or_open).exists?
+      .where(invalidated_at: nil, orders: { cancelled_at: nil }).merge(Payment.pending_or_open).exists?
 
     true
   end
@@ -329,7 +329,7 @@ class Participant < ApplicationRecord
 
   def automatic_status
     return "paid" if valid_admission?
-    return "canceled" if player? && participant_tickets.any?(&:invalidated_by_full_refund?)
+    return "canceled" if player? && participant_tickets.none?(&:provisional?)
     return "email_confirmed" if confirmed?
 
     "unconfirmed"

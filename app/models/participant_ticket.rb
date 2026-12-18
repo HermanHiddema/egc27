@@ -46,7 +46,20 @@ class ParticipantTicket < ApplicationRecord
     else
       ticket_order.payments.completed.exists?
     end
-    paid && !ticket_order.fully_refunded?
+    paid && !ticket_order.fully_reversed_for_admission?
+  end
+
+  def provisional?
+    return false if invalidated_at.present?
+
+    ticket_order = association(:product).loaded? ? product&.order : order
+    return false if ticket_order.nil? || ticket_order.cancelled?
+    return true if ticket_order.draft?
+
+    # Snapshot-less Mollie attempts predate the draft-until-paid lifecycle.
+    ticket_order.submitted? && ticket_order.payments.any? do |payment|
+      payment.provider == "mollie" && payment.order_snapshot.nil? && payment.status.in?(Payment::RETRYABLE_MOLLIE_STATUSES)
+    end
   end
 
   def invalidated_by_full_refund?
@@ -54,6 +67,13 @@ class ParticipantTicket < ApplicationRecord
 
     ticket_order = association(:product).loaded? ? product&.order : order
     ticket_order.present? && !ticket_order.cancelled? && ticket_order.fully_refunded?
+  end
+
+  def invalidated_by_full_reversal?
+    return false if invalidated_at.present?
+
+    ticket_order = association(:product).loaded? ? product&.order : order
+    ticket_order.present? && !ticket_order.cancelled? && ticket_order.fully_reversed_for_admission?
   end
 
   def invalidate_admission!

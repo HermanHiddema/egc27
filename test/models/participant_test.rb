@@ -565,7 +565,8 @@ class ParticipantTest < ActiveSupport::TestCase
 
   test "automatic status follows confirmation and valid paid admission" do
     participant = participants(:unconfirmed)
-    assert_equal "unconfirmed", participant.status
+    participant.order.update_column(:status, "draft")
+    assert_equal "unconfirmed", participant.reload.status
     participant.user.update_column(:confirmed_at, Time.current)
     assert_equal "email_confirmed", participant.reload.status
     participant.user.update_column(:confirmed_at, nil)
@@ -573,16 +574,20 @@ class ParticipantTest < ActiveSupport::TestCase
     payment.update_column(:order_id, participant.order.id)
     assert_equal "paid", participant.reload.status
     participant.participant_tickets.sole.update_column(:invalidated_at, Time.current)
-    assert_equal "unconfirmed", participant.reload.status
+    assert_equal "canceled", participant.reload.status
     assert_equal "email_confirmed", participants(:visitor_one).status
   end
 
   test "unpaid and unsuccessful payments do not confer paid status" do
     participant = participants(:one)
     payment = payments(:open_payment)
-    %w[open pending failed canceled expired].each do |state|
+    %w[open pending authorized].each do |state|
       payment.update_column(:status, state)
       assert_equal "email_confirmed", participant.reload.status
+    end
+    %w[failed canceled expired].each do |state|
+      payment.update_column(:status, state)
+      assert_equal "canceled", participant.reload.status
     end
     payment.update_column(:status, "paid")
     assert_equal "paid", participant.reload.status

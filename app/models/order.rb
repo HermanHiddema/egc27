@@ -245,6 +245,20 @@ class Order < ApplicationRecord
     payments.to_a.any? { |payment| payment.paid? && payment.amount_refunded_cents == total }
   end
 
+  # Refunds and chargebacks are attributable to tickets only when the entire
+  # payment has been reversed, not when a mixed order is partially reversed.
+  def fully_reversed_for_admission?
+    return true if fully_refunded?
+
+    total = display_total_cents
+    return false unless total.positive?
+
+    payments.to_a.any? do |payment|
+      payment.paid? && payment.amount_cents == total &&
+        payment.amount_refunded_cents.to_i + payment.amount_charged_back_cents.to_i >= total
+    end
+  end
+
   def products_for_display
     product_records = products.to_a
     if product_records.any? { |product| !product.association(:productable).loaded? }
