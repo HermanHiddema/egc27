@@ -8,11 +8,9 @@
 #  amount_refunded_cents     :integer          default(0)
 #  confirmation_sent         :boolean          default(FALSE), not null
 #  description               :string           not null
-#  order_snapshot            :jsonb
 #  payment_date              :date
 #  payment_method            :string
 #  provider                  :string           default("mollie"), not null
-#  reconciliation_required   :boolean          default(FALSE), not null
 #  reference                 :string
 #  status                    :string           default("open"), not null
 #  created_at                :datetime         not null

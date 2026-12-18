@@ -21,7 +21,6 @@
 #  rank                          :integer
 #  rating                        :integer
 #  second_week                   :boolean          default(TRUE)
-#  ticket_addition_deferred      :boolean          default(FALSE), not null
 #  uuid                          :uuid             not null
 #  weekend                       :boolean          default(TRUE)
 #  created_at                    :datetime         not null
