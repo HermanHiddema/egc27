@@ -47,8 +47,9 @@
           <%= link_to image_tag("EGC-logo.svg", alt: "DraGo's Summer Festival logo", class: "h-32 lg:h-48 w-auto transition-all duration-300", data: { header_shrink_target: "logo" }), root_path %>
           <p class="header-mobile-event-info lg:hidden text-[0.7rem] leading-tight text-brand-yellow-300">
             <span class="header-mobile-event-title">European Go Congress 2027</span>
-            <span>24 July</span>
-            <span>7 August</span>
+            <span class="header-mobile-event-short-date">24 July</span>
+            <span class="header-mobile-event-short-date">7 August</span>
+            <span class="header-mobile-event-portrait-date">The Netherlands, 24 July - 7 August</span>
           </p>
           <div class="hidden lg:block">
             <%= link_to root_path, class: "text-3xl lg:text-4xl font-bold text-brand-yellow-600 hover:text-brand-yellow-700 transition-all duration-300", data: { header_shrink_target: "title" } do -%>
@@ -111,7 +112,7 @@ DraGo's Summer Festival
                 </div>
               </div>
             <% else %>
-              <%= link_to "Sign in", new_user_session_path, class: "btn-primary" %>
+              <%= link_to "Sign in", new_user_session_path, class: "header-action-link btn-primary" %>
             <% end %>
           <% end %>
         </div>

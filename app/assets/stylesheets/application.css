@@ -263,6 +263,10 @@
   flex-shrink: 0;
 }
 
+.header-mobile-event-portrait-date {
+  display: none;
+}
+
 .header-actions.header-register-short .header-register-now {
   display: none;
 }
@@ -273,32 +277,8 @@
   }
 }
 
-@media (max-width: 1023px) and (orientation: portrait) {
-  header nav[data-header-shrink-target="nav"] {
-    height: 9rem !important;
-  }
-
-  .header-brand img {
-    height: 5.5rem !important;
-    width: auto;
-  }
-
-  .header-actions .header-action-link,
-  .header-actions .header-action-user {
-    padding: 0.4rem 1rem;
-    font-size: 0.875rem;
-  }
-
-  [data-header-shrink-menu-offset] {
-    top: 0 !important;
-  }
-}
-
-@media (orientation: landscape) and (max-height: 600px) and (max-width: 1023px) {
-  header nav[data-header-shrink-target="nav"] {
-    height: 4.25rem !important;
-  }
-
+@media (max-width: 1023px) and (orientation: portrait),
+       (orientation: landscape) and (max-height: 600px) and (max-width: 1023px) {
   .header-brand {
     flex-direction: row;
     align-items: center;
@@ -330,7 +310,6 @@
 
   .header-actions {
     flex-direction: row;
-    flex-wrap: wrap;
     align-content: center;
     justify-content: flex-end;
     column-gap: 0.35rem;
@@ -350,6 +329,48 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+@media (max-width: 1023px) and (orientation: portrait) {
+  .header-mobile-event-title,
+  .header-mobile-event-portrait-date {
+    display: block;
+  }
+
+  .header-mobile-event-short-date {
+    display: none;
+  }
+
+  header nav[data-header-shrink-target="nav"] {
+    height: auto !important;
+    min-height: 6rem;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0.35rem;
+    padding-top: 0.35rem;
+    padding-bottom: 0.35rem;
+  }
+
+  .header-actions {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: nowrap;
+  }
+
+  .header-user-menu {
+    flex: 0 1 auto;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 600px) and (max-width: 1023px) {
+  header nav[data-header-shrink-target="nav"] {
+    height: 4.25rem !important;
+  }
+
+  .header-actions {
+    flex-wrap: wrap;
   }
 }
 

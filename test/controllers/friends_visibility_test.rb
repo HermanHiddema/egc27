@@ -29,6 +29,13 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", new_participant_path, text: "Register to donate"
   end
 
+  test "donations section explains support and links to sponsors and email" do
+    get friends_path
+    assert_select "#donations p", text: "Make a donation to support the EGC. Donations support the congress but do not grant Friends membership benefits. You can choose to be acknowledged in the Friends/sponsor list and other named acknowledgments. DraGo appreciates your support!"
+    assert_select "#donations a[href=?]", sponsors_path(anchor: "friends-and-donors"), text: "Friends/sponsor list"
+    assert_select "#donations a[href='mailto:sponsoring@egc2027.nl'].text-brand-blue-700.underline"
+  end
+
   test "flag controls public access and admin can preview" do
     ENV.delete("FRIENDS_ENABLED")
     get friends_path
