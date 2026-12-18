@@ -30,7 +30,7 @@
         <%= link_to(user_signed_in? ? "Join Friends" : "Register to join Friends", user_signed_in? ? new_membership_order_path(from: "friends") : new_participant_path, class: "btn-primary inline-block") %>
       </div>
     </section>
-    <section id="donations" class="space-y-4">
+    <section id="donations" class="scroll-mt-64 space-y-4">
       <h2 class="text-2xl font-semibold">Donations</h2>
       <p>Donations support the congress but do not grant Friends membership benefits. You can choose to be acknowledged in the <%= link_to "Friends/sponsor list", sponsors_path(anchor: "friends-and-donors"), class: "text-brand-blue-700 underline" %> and other named acknowledgments.</p>
       <p>To discuss larger donations, you are also very welcome to contact <%= mail_to "sponsoring@egc2027.nl" %>.</p>
