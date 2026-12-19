@@ -93,6 +93,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - On the portrait My registrations page, use a compact plus button beside the title for registering another participant.
 - In hostel bookings, show `Beds` (not `Guests`) in totals; in price calculation lines use the short labels `mixed dorm bed` / `female dorm bed` (full labels elsewhere) and keep each line on one row.
 - In hostel booking forms, provide large, accessible increment and decrement buttons for room, bed, and breakfast quantities.
+- Treat hostel accommodation as available for all room and bed types; the application does not enforce capacity limits.
 - Reprice hostel booking Products using the current HostelPricing tier when reviewing, checking out, or retrying an Order; pending Mollie attempts protect stored prices.
 - Label the action that adds a provisional hostel booking to the basket “Book”; commitment to pay happens at basket checkout.
 - Use `/newsletter` as the newsletter overview, with subscription in a modal; show editor/admin draft newsletters above sent issues and place Create newsletter above Subscribe.
@@ -185,7 +186,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - In participant notices, describe processing payments as “Payment is still processing.”
 - Allow Admins to edit manual Payments recorded by an Admin through Payment-scoped routes from the Payment detail page; keep other Payments uneditable and retain the audit history.
 
-- Exclude legacy hostel booking Orders from the registration-to-draft conversion; those bookings were submitted with commitment to pay.
+- Preserve historical Products and Payments when correcting unpaid submitted Orders; the old conversion-to-drafts task is obsolete, including its exclusion of legacy hostel bookings.
 
 - On Admin participant details, label notices for other registrations “Other Participants from the same User” and avoid repeated headings when expanding notices.
 - In Friends and donation forms, align square visibility checkboxes with their labels, show a green check inside the green circle when selected, and place explanations below; show missing required fields clearly.

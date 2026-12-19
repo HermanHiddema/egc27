@@ -50,11 +50,8 @@
       <% payment_action = @order.payment_action %>
       <% if @order.friends_products_blocked? %>
         <p class="mt-3 text-sm text-amber-900">Friends payment is temporarily disabled.</p>
-      <% elsif payment_action.in?([:pay, :retry, :resume]) %>
+      <% elsif payment_action == :resume %>
         <%= button_to order_payment_action_label(payment_action), pay_submitted_order_path(@order), method: :post, params: { confirmed_total_cents: @order.total_cents }, class: "w-full btn-primary mt-5", data: { turbo: false } %>
-        <% if @show_simulation_controls %>
-          <%= render "simulation_controls", url: pay_submitted_order_path(@order), request_params: { confirmed_total_cents: @order.total_cents } %>
-        <% end %>
       <% elsif payment_action == :pending %>
         <p class="mt-5 rounded bg-amber-50 p-3 text-sm text-amber-900">Payment processing. You can check back here for its status.</p>
       <% end %>

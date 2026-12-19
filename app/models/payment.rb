@@ -430,7 +430,7 @@ class Payment < ApplicationRecord
     return unless saved_change_to_status?
     return unless provider == "mollie" && status.in?(%w[canceled expired failed])
 
-    OrderRepricingService.call(order: order, date: Date.current)
+    OrderCorrectionLock.unless_enabled { OrderRepricingService.call(order: order, date: Date.current) }
   end
 
   def became_terminal?
@@ -438,7 +438,7 @@ class Payment < ApplicationRecord
   end
 
   def add_deferred_participant_tickets
-    DeferredParticipantTickets.call(order.user)
+    OrderCorrectionLock.unless_enabled { DeferredParticipantTickets.call(order.user) }
   end
 
   def update_mollie_amount(attribute, amount)
