@@ -54,7 +54,7 @@ class HistoricalOrderCorrectionPreview
         else
           "potential replacement; eligibility must be checked"
         end
-        @output.puts("  Ticket product #{product.id}: #{ticket_reason}")
+        @output.puts("  Ticket #{product.productable_id}: #{ticket_reason}")
       end
     end
 
@@ -86,7 +86,7 @@ class HistoricalOrderCorrectionPreview
         payment.amount_charged_back_cents != 0 || payment.refunds.any? || payment.chargebacks.any? || payment.order_snapshot.present?
     end
     order.payments.each do |payment|
-      return "ambiguous missing provider ID" if payment.mollie_payment_id.blank?
+      return "ambiguous or missing Mollie ID" if payment.mollie_payment_id.blank?
 
       reason = provider_exclusion_reason(payment)
       return reason if reason
@@ -118,6 +118,6 @@ class HistoricalOrderCorrectionPreview
   end
 
   def product_descriptions(order)
-    order.products.map { |product| "#{product.productable_type} product #{product.id}" }.join(", ").presence || "no products"
+    order.products.map { |product| "#{product.productable_type} #{product.productable_id}" }.join(", ").presence || "no products"
   end
 end

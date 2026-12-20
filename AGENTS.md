@@ -187,6 +187,8 @@ When the user expresses a new coding/UI/process preference in chat:
 - Allow Admins to edit manual Payments recorded by an Admin through Payment-scoped routes from the Payment detail page; keep other Payments uneditable and retain the audit history.
 
 - Preserve historical Products and Payments when correcting unpaid submitted Orders; the old conversion-to-drafts task is obsolete, including its exclusion of legacy hostel bookings.
+- In historical Order correction output, say “Will cancel” in dry runs; show original and replacement Ticket, HostelBooking, Donation and Membership IDs with the draft Order; omit Product IDs, identify Orders requiring Admin review, and summarize canceled Orders and replacement counts.
+- When unresolved Orders defer a User's other eligible Orders, identify both sets in a User summary rather than saying the User was skipped.
 
 - On Admin participant details, label notices for other registrations “Other Participants from the same User” and avoid repeated headings when expanding notices.
 - In Friends and donation forms, align square visibility checkboxes with their labels, show a green check inside the green circle when selected, and place explanations below; show missing required fields clearly.

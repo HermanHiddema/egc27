@@ -58,6 +58,20 @@ class HistoricalOrderCorrectionPreviewTest < ActiveSupport::TestCase
     Mollie::Payment.define_singleton_method(:get, &original) if original
   end
 
+  test "missing Mollie IDs are reported clearly" do
+    order = orders(:three)
+    payment = order.payments.create!(amount_cents: order.total_cents, description: "Old payment", status: "failed")
+    payment.update_column(:order_snapshot, nil)
+    output = StringIO.new
+
+    HistoricalOrderCorrectionPreview.new(output: output).call
+
+    assert_match "Skip Order #{order.id}, User #{order.user_id}: ambiguous or missing Mollie ID", output.string
+    runner_output = StringIO.new
+    HistoricalOrderCorrectionRunner.new(output: runner_output).call
+    assert_match "Skip Order #{order.id}, User #{order.user_id}: ambiguous or missing Mollie ID", runner_output.string
+  end
+
   test "classification accepts only verified unsuccessful attempts and rejects active or ambiguous history" do
     order = orders(:three)
     payment = order.payments.create!(amount_cents: order.total_cents, description: "Old payment", status: "failed", mollie_payment_id: "tr_old")
