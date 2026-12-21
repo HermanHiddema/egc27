@@ -19,7 +19,7 @@ class ApplicationController < ActionController::Base
   def outstanding_orders
     @outstanding_orders ||= current_user.orders.submitted.where(cancelled_at: nil)
       .where.not(id: Payment.completed.select(:order_id))
-      .joins(:payments).where(payments: { status: Payment::RETRYABLE_MOLLIE_STATUSES }).distinct.to_a
+      .joins(:payments).where("payments.status IN (?) OR payments.reconciliation_required = ?", Payment::RETRYABLE_MOLLIE_STATUSES, true).distinct.to_a
   end
 
   def dismissed_outstanding_order_ids
