@@ -33,7 +33,7 @@ class HistoricalOrderCorrectionPreview
         "deferred: #{deferred_users[user_id].join('; ')}"
       elsif orders.many? || draft_has_other_products
         "ticket-only review"
-      elsif Order.submitted.where(user_id: user_id).count == 1 && (!draft || (draft.products.empty? && draft.payments.empty?))
+      elsif Order.submitted.where(user_id: user_id).count == 1 && orders.first.payments.empty? && (!draft || (draft.products.empty? && draft.payments.empty?))
         "direct conversion to draft possible; product eligibility must be checked"
       else
         "full restoration requires eligibility and availability checks"

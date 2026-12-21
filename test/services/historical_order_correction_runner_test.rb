@@ -12,6 +12,9 @@ class HistoricalOrderCorrectionRunnerTest < ActiveSupport::TestCase
   test "dry run leaves historical records and baskets unchanged" do
     old_attributes = @order.attributes
     output = StringIO.new
+    preview = StringIO.new
+    HistoricalOrderCorrectionPreview.new(output: preview).call
+    assert_match "User #{@owner.id}, Orders #{@order.id}, draft none: direct conversion to draft possible", preview.string
     assert_no_difference ["Order.count", "Product.count", "ParticipantTicket.count", "HistoricalOrderCorrection.count"] do
       HistoricalOrderCorrectionRunner.new(output: output).call
     end
@@ -47,23 +50,45 @@ class HistoricalOrderCorrectionRunnerTest < ActiveSupport::TestCase
     end
   end
 
-  test "verified failed Mollie attempts remain on a directly converted order" do
+  test "verified failed Mollie attempts and products remain on the canceled historical order" do
+    old_ticket = @participant.participant_tickets.sole
+    old_product = old_ticket.product
     payment = @order.payments.create!(amount_cents: @order.total_cents, description: "Historical", status: "failed", mollie_payment_id: "tr_conversion")
     payment.update_column(:order_snapshot, nil)
     original_get = Mollie::Payment.method(:get)
     Mollie::Payment.define_singleton_method(:get) { |id| OpenStruct.new(id: id, status: "failed") }
     OrderCorrectionLock.set!(true)
+    preview = StringIO.new
+    HistoricalOrderCorrectionPreview.new(output: preview).call
+    assert_match "User #{@owner.id}, Orders #{@order.id}, draft none: full restoration requires eligibility and availability checks", preview.string
 
-    assert_no_difference ["Order.count", "Payment.count", "Product.count", "ParticipantTicket.count"] do
-      HistoricalOrderCorrectionRunner.new(apply: true, output: StringIO.new).call
+    output = StringIO.new
+    assert_no_difference -> { Payment.where(order_id: @owner.orders.select(:id)).count } do
+      assert_difference [-> { @owner.orders.count }, -> { Product.joins(:order).where(orders: { user_id: @owner.id }).count },
+        -> { @participant.participant_tickets.count }], 1 do
+        HistoricalOrderCorrectionRunner.new(apply: true, output: output).call
+      end
     end
 
-    assert @order.reload.draft?
+    assert @order.reload.cancelled?
+    assert_equal @order, old_product.reload.order
+    assert_equal old_product, old_ticket.reload.product
     assert_equal @order, payment.reload.order
     assert_equal "failed", payment.status
+    assert_equal "tr_conversion", payment.mollie_payment_id
+    assert_equal old_product.price_cents, payment.amount_cents
+    replacement = @participant.reload.draft_ticket
+    assert_not_nil replacement
+    assert_not_equal old_ticket.id, replacement.id
+    assert replacement.order.draft?
+    correction_item = HistoricalOrderCorrection.find_by!(order: @order).historical_order_correction_items.sole
+    assert_equal old_product, correction_item.original_product
+    assert_equal replacement.product, correction_item.replacement_product
+    assert_match "Corrected Order #{@order.id}, User #{@owner.id}", output.string
     payment.sync_from_mollie!(OpenStruct.new(status: "paid"))
     assert_equal "failed", payment.reload.status
     assert payment.reconciliation_required?
+    assert replacement.reload.order.draft?
   ensure
     Mollie::Payment.define_singleton_method(:get, &original_get) if original_get
   end

@@ -186,7 +186,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - In participant notices, describe processing payments as “Payment is still processing.”
 - Allow Admins to edit manual Payments recorded by an Admin through Payment-scoped routes from the Payment detail page; keep other Payments uneditable and retain the audit history.
 
-- Preserve historical Products and Payments when correcting unpaid submitted Orders. When a User has exactly one eligible submitted Order and an empty basket, convert that Order to draft if its Products are safe; otherwise cancel and restore eligible Products. The old conversion-to-drafts task remains obsolete.
+- Preserve historical Products and Payments when correcting unpaid submitted Orders. When a User has exactly one eligible submitted Order with no payment history and an empty basket, convert that Order to draft if its Products are safe; otherwise cancel and restore eligible Products. The old conversion-to-drafts task remains obsolete.
 - In historical Order correction output, say “Will cancel” in dry runs; show original and replacement Ticket, HostelBooking, Donation and Membership IDs with the draft Order; omit Product IDs, identify Orders requiring Admin review, and summarize canceled Orders and replacement counts.
 - When unresolved Orders defer a User's other eligible Orders, identify both sets in a User summary rather than saying the User was skipped.
 
