@@ -67,7 +67,7 @@ class ApplicationController < ActionController::Base
     return true unless request.get? || request.head?
 
     # These GET actions have side effects such as repricing or confirmation.
-    { "orders" => %w[show], "users/confirmations" => %w[show],
+    { "orders" => %w[show new_participant], "users/confirmations" => %w[show],
       "hostel_bookings" => %w[edit], "admin/orders" => %w[edit],
       "admin/order_hostel_bookings" => %w[edit], "admin/order_payments" => %w[new] }
       .fetch(controller_path, []).include?(action_name)
