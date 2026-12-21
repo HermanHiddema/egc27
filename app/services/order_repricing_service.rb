@@ -16,6 +16,7 @@ class OrderRepricingService
 
   def call
     @order.with_lock do
+      return @order unless @order.draft?
       return @order if @order.closed?
       return @order if @order.payments.where(reconciliation_required: true).exists?
       return @order if @order.payments.pending_or_open.exists?

@@ -4,6 +4,7 @@ class OrderRepricingServiceTest < ActiveSupport::TestCase
   test "reprices an eligible participant order and is idempotent" do
     participant = participants(:three)
     order = participant.order
+    order.update_column(:status, "draft")
     product = order.products.sole
     date = Date.new(2027, 2, 1)
     expected = participant.participant_ticket.price_for(date:)
@@ -25,6 +26,20 @@ class OrderRepricingServiceTest < ActiveSupport::TestCase
     OrderRepricingService.call(order:, date: Date.new(2027, 2, 1))
 
     assert_equal old_price, product.reload.price_cents
+  end
+
+  test "does not reprice an unpaid submitted order" do
+    participant = participants(:three)
+    order = participant.order
+    product = order.products.sole
+    old_price = product.price_cents
+    date = Date.new(2027, 6, 1)
+    assert_not_equal old_price, participant.participant_ticket.price_for(date: date)
+
+    OrderRepricingService.call(order: order, date: date)
+
+    assert_equal old_price, product.reload.price_cents
+    assert_equal old_price, order.reload.total_cents
   end
 
   test "refunds and chargebacks leave the paid order closed and its price unchanged" do
@@ -160,6 +175,7 @@ class OrderRepricingServiceTest < ActiveSupport::TestCase
     original_payment_amount = payment.amount_cents
 
     travel_to Date.new(2027, 6, 1) { payment.update!(status: "failed") }
+    OrderRepricingService.call(order: order, date: Date.new(2027, 6, 1))
 
     assert_equal "submitted", order.reload.status
     assert_equal original_ticket_price, ticket_product.reload.price_cents

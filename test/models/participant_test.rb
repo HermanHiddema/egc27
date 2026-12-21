@@ -54,6 +54,7 @@ class ParticipantTest < ActiveSupport::TestCase
   test "explicit repricing updates an unpaid ticket after the pricing tier changes" do
     participant = participants(:three)
     order = participant.order
+    order.update_column(:status, "draft")
 
     travel_to Date.new(2026, 8, 31) do
       OrderRepricingService.call(order:, date: Date.current)
