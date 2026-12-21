@@ -313,6 +313,16 @@ class Order < ApplicationRecord
     @correcting_historical = false
   end
 
+  # Used only by the historical correction while holding the Order lock.
+  def return_historical_to_draft!
+    raise ActiveRecord::RecordNotSaved, "Order cannot be corrected" unless cancellable?
+
+    @returning_historical_to_draft = true
+    update!(status: "draft")
+  ensure
+    @returning_historical_to_draft = false
+  end
+
   def restore_historical_for_manual_payment!
     raise ActiveRecord::RecordNotSaved, "Order is not an eligible historical correction" unless cancelled? && HistoricalOrderCorrection.exists?(order_id: id)
 
@@ -392,6 +402,7 @@ class Order < ApplicationRecord
     old_status, new_status = status_change_to_be_saved
     return if old_status == "draft" && new_status == "submitted" && @submitting
     return if old_status == "submitted" && new_status == "canceled" && @correcting_historical
+    return if old_status == "submitted" && new_status == "draft" && @returning_historical_to_draft
     return if old_status == "canceled" && new_status == "submitted" && @restoring_historical
 
     errors.add(:status, "can only change through order submission")

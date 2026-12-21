@@ -21,6 +21,7 @@ class HistoricalOrderCorrectionRunner
       user_ids.each { |user_id| correct_user(user_id) }
     end
     @output.puts("Summary: Canceled orders: #{@totals[:orders]}#{' (dry run)' unless @apply}")
+    @output.puts("  Converted to draft: #{@totals[:converted_orders]}")
     @output.puts("  Fully restored: #{@totals[:fully_restored_orders]}")
     @output.puts("  Admin review required: #{@totals[:admin_review_orders]}")
     if @totals[:not_fully_restored_orders].positive?
@@ -62,6 +63,11 @@ class HistoricalOrderCorrectionRunner
       draft = user.orders.drafts.lock.first
       if draft && !draft.editable?
         @output.puts("Skip User #{user.id}: draft #{draft.id} is locked")
+        next
+      end
+      if orders.one? && candidates.one? && (!draft || (draft.products.empty? && draft.payments.empty?)) && direct_conversion_safe?(user, candidates.first)
+        convert_to_draft(user, candidates.first, draft)
+        raise ActiveRecord::Rollback unless @apply
         next
       end
       full = candidates.one? && (!draft || !draft.products.where.not(productable_type: "ParticipantTicket").exists?)
@@ -160,12 +166,62 @@ class HistoricalOrderCorrectionRunner
       after.each { |status| @after_statuses[status] += 1 }
       raise ActiveRecord::Rollback unless @apply
     end
-  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotSaved, ActiveRecord::RecordNotUnique, UnsafeRestoration => error
+  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotSaved, ActiveRecord::RecordNotDestroyed, ActiveRecord::RecordNotUnique, UnsafeRestoration => error
     @output.puts("Skip User #{user_id}: #{error.class}: #{error.message}")
   end
 
   def format_counts(counts)
     counts.sort.map { |status, count| "#{status}=#{count}" }.join(", ")
+  end
+
+  def direct_conversion_safe?(user, order)
+    return false if order.products.empty? || order.friends_products_blocked?
+
+    tickets = []
+    bookings = []
+    memberships = []
+    order.products.each do |product|
+      item = product.productable
+      return false unless item && product.valid?
+
+      case item
+      when ParticipantTicket
+        participant = item.participant
+        return false unless participant && participant.user_id == user.id && participant.player? && participant.admin_status != "canceled" &&
+          item.invalidated_at.nil? && !participant.valid_admission? && participant.can_purchase_ticket?
+        return false if tickets.include?(participant.id)
+        tickets << participant.id
+      when HostelBooking
+        return false unless item.user_id == user.id && item.valid?
+        return false if bookings.any? { |other| other.arrival_date < item.departure_date && item.arrival_date < other.departure_date }
+        return false if user.hostel_bookings.joins(product: :order).where(orders: { cancelled_at: nil }).where.not(orders: { status: "canceled" })
+          .where.not(id: item.id).where("hostel_bookings.arrival_date < ? AND hostel_bookings.departure_date > ?", item.departure_date, item.arrival_date).exists?
+        bookings << item
+      when Donation
+        return false unless item.participant&.user_id == user.id && item.valid?
+      when FriendMembership
+        return false unless item.participant&.user_id == user.id && item.valid? && item.purchase_error.nil?
+        return false if memberships.include?(item.participant_id)
+        memberships << item.participant_id
+      else
+        return false
+      end
+    end
+    true
+  end
+
+  def convert_to_draft(user, order, empty_draft)
+    participants = order.products.filter_map { |product| product.productable.participant if product.productable.is_a?(ParticipantTicket) }.uniq(&:id)
+    before = participants.map(&:status)
+    empty_draft&.destroy!
+    order.return_historical_to_draft!
+    notice = HistoricalOrderCorrectionNotice.find_or_initialize_by(user: user)
+    notice.dismissed_at = nil
+    notice.save!
+    @output.puts("#{@apply ? 'Converted' : 'Will convert'} Order #{order.id}, User #{user.id} to draft, containing #{product_descriptions(order.products)}.")
+    @totals[:converted_orders] += 1
+    before.each { |status| @before_statuses[status] += 1 }
+    participants.each { |participant| @after_statuses[participant.reload.status] += 1 }
   end
 
   def product_descriptions(products)

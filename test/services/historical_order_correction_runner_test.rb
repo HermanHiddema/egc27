@@ -1,5 +1,6 @@
 require "test_helper"
 require "stringio"
+require "ostruct"
 
 class HistoricalOrderCorrectionRunnerTest < ActiveSupport::TestCase
   setup do
@@ -16,12 +17,11 @@ class HistoricalOrderCorrectionRunnerTest < ActiveSupport::TestCase
     end
     assert_equal old_attributes, @order.reload.attributes
     assert_nil @owner.orders.drafts.first
-    assert_match "Will cancel Order #{@order.id}, User #{@owner.id}: containing Ticket #{@participant.participant_tickets.sole.id}", output.string
-    assert_match(/Will create draft Order \d+ \(temporary dry-run ID\), containing replacement Ticket \d+ \(replacement IDs are temporary in dry run\)/, output.string)
+    assert_match "Will convert Order #{@order.id}, User #{@owner.id} to draft, containing Ticket #{@participant.participant_tickets.sole.id}", output.string
     assert_no_match(/containing .*HostelBooking/, output.string)
     assert_no_match(/product \d+/i, output.string)
     assert_no_match(/mode full|Admin review required for Order #{@order.id}/, output.string)
-    assert_summary output, dry_run: true, orders: 1, restored: 1, review: 0, tickets: 1
+    assert_summary output, dry_run: true, orders: 0, converted: 1, restored: 0, review: 0, tickets: 0
   end
 
   test "apply requires maintenance lock and preserves original tickets" do
@@ -31,19 +31,15 @@ class HistoricalOrderCorrectionRunnerTest < ActiveSupport::TestCase
     original_product = old_ticket.product
     output = StringIO.new
     HistoricalOrderCorrectionRunner.new(apply: true, output: output).call
-    assert_equal "canceled", @order.reload.status
+    assert_equal "draft", @order.reload.status
     assert_nil old_ticket.reload.invalidated_at
     assert_equal @order, original_product.reload.order
-    replacement = @participant.reload.draft_ticket
-    assert_not_nil replacement
-    assert_match "Corrected Order #{@order.id}, User #{@owner.id}: containing Ticket #{old_ticket.id}.", output.string
-    assert_match "Created draft Order #{replacement.order.id}, containing replacement Ticket #{replacement.id}.", output.string
+    assert_equal old_ticket, @participant.reload.draft_ticket
+    assert_match "Converted Order #{@order.id}, User #{@owner.id} to draft, containing Ticket #{old_ticket.id}.", output.string
     assert_no_match "temporary dry-run ID", output.string
-    assert_summary output, dry_run: false, orders: 1, restored: 1, review: 0, tickets: 1
-    assert_not_equal old_ticket.id, replacement.id
+    assert_summary output, dry_run: false, orders: 0, converted: 1, restored: 0, review: 0, tickets: 0
     assert_equal "unconfirmed", @participant.reload.status
-    correction = HistoricalOrderCorrection.find_by!(order: @order)
-    assert_equal replacement.product, correction.historical_order_correction_items.sole.replacement_product
+    assert_not HistoricalOrderCorrection.exists?(order: @order)
     assert_not HistoricalOrderCorrectionNotice.find_by!(user: @owner).ticket_only?
     assert OrderCorrectionLock.enabled?
     assert_no_difference ["Order.count", "Product.count", "ParticipantTicket.count", "HistoricalOrderCorrection.count"] do
@@ -51,19 +47,55 @@ class HistoricalOrderCorrectionRunnerTest < ActiveSupport::TestCase
     end
   end
 
-  test "replacement ticket uses the participant's current attendance and price" do
+  test "verified failed Mollie attempts remain on a directly converted order" do
+    payment = @order.payments.create!(amount_cents: @order.total_cents, description: "Historical", status: "failed", mollie_payment_id: "tr_conversion")
+    payment.update_column(:order_snapshot, nil)
+    original_get = Mollie::Payment.method(:get)
+    Mollie::Payment.define_singleton_method(:get) { |id| OpenStruct.new(id: id, status: "failed") }
+    OrderCorrectionLock.set!(true)
+
+    assert_no_difference ["Order.count", "Payment.count", "Product.count", "ParticipantTicket.count"] do
+      HistoricalOrderCorrectionRunner.new(apply: true, output: StringIO.new).call
+    end
+
+    assert @order.reload.draft?
+    assert_equal @order, payment.reload.order
+    assert_equal "failed", payment.status
+    payment.sync_from_mollie!(OpenStruct.new(status: "paid"))
+    assert_equal "failed", payment.reload.status
+    assert payment.reconciliation_required?
+  ensure
+    Mollie::Payment.define_singleton_method(:get, &original_get) if original_get
+  end
+
+  test "an empty draft with payment history is kept and uses cancellation instead" do
+    draft = @owner.draft_order!
+    booking = @owner.hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 25), mixed_dorm_beds: 1)
+    payment = draft.payments.create!(amount_cents: draft.total_cents, description: "Past checkout", status: "failed")
+    draft.remove_basket_product!(booking.product.id)
+    OrderCorrectionLock.set!(true)
+
+    HistoricalOrderCorrectionRunner.new(apply: true, output: StringIO.new).call
+
+    assert @order.reload.cancelled?
+    assert_equal draft, payment.reload.order
+    assert_equal draft, @participant.reload.draft_ticket.order
+  end
+
+  test "converted ticket uses the participant's current attendance and is repriced on basket review" do
     original = @participant.participant_tickets.sole
     original_price = original.product.price_cents
     @participant.update_columns(first_week: false, weekend: true, second_week: false)
     OrderCorrectionLock.set!(true)
 
     HistoricalOrderCorrectionRunner.new(apply: true, output: StringIO.new).call
+    OrderRepricingService.call(order: @order.reload)
 
     replacement = @participant.reload.draft_ticket
     assert_equal "weekend_only", replacement.participant.attendance_option
     assert_equal CongressPassPricing.new(attendance_option: "weekend_only", age_group: @participant.age_group, payment_date: Date.current).price_cents,
       replacement.product.price_cents
-    assert_equal original_price, original.product.reload.price_cents
+    assert_not_equal original_price, original.product.reload.price_cents
   end
 
   test "multiple unpaid orders restore one ticket and report other products for review" do
@@ -90,7 +122,7 @@ class HistoricalOrderCorrectionRunnerTest < ActiveSupport::TestCase
     assert_summary output, dry_run: false, orders: 2, restored: 0, review: 2, tickets: 1
   end
 
-  test "report lists original product IDs and the existing draft destination" do
+  test "report lists retained products and conversion replaces an empty draft" do
     previous_flag = ENV["FRIENDS_ENABLED"]
     ENV["FRIENDS_ENABLED"] = "true"
     booking = @owner.hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 25), mixed_dorm_beds: 1)
@@ -107,27 +139,23 @@ class HistoricalOrderCorrectionRunnerTest < ActiveSupport::TestCase
 
     HistoricalOrderCorrectionRunner.new(output: output).call
 
-    line = output.string.lines.find { |entry| entry.start_with?("Will cancel Order #{@order.id}, User #{@owner.id}:") }
+    line = output.string.lines.find { |entry| entry.start_with?("Will convert Order #{@order.id}, User #{@owner.id} to draft,") }
     assert_includes line, "containing Ticket #{@participant.participant_tickets.sole.id}"
     assert_includes line, "HostelBooking #{booking.id}"
     assert_includes line, "Donations #{donations.map(&:id).join(', ')}"
     assert_includes line, "Membership #{membership.id}"
-    replacement_line = output.string.lines[output.string.lines.index(line) + 1]
-    assert_match(/Will add to draft Order #{draft.id}, containing replacement Ticket \d+, HostelBooking \d+, Donations \d+, \d+, Membership \d+/, replacement_line)
     assert_equal 0, draft.reload.products.count
-    assert_summary output, dry_run: true, orders: 1, restored: 1, review: 0, tickets: 1, hostels: 1, donations: 2, memberships: 1
+    assert_summary output, dry_run: true, orders: 0, converted: 1, restored: 0, review: 0, tickets: 0
 
     OrderCorrectionLock.set!(true)
     output = StringIO.new
     HistoricalOrderCorrectionRunner.new(apply: true, output: output).call
-    replacements = draft.reload.products.includes(:productable).to_a
-    ticket = replacements.find { |product| product.productable_type == "ParticipantTicket" }.productable
-    replacement_booking = replacements.find { |product| product.productable_type == "HostelBooking" }.productable
-    replacement_donations = replacements.select { |product| product.productable_type == "Donation" }.map(&:productable_id)
-    replacement_membership = replacements.find { |product| product.productable_type == "FriendMembership" }.productable
-    assert_match "Added to draft Order #{draft.id}, containing replacement Ticket #{ticket.id}, HostelBooking #{replacement_booking.id}, Donations #{replacement_donations.join(', ')}, Membership #{replacement_membership.id}.", output.string
+    assert_not Order.exists?(draft.id)
+    assert @order.reload.draft?
+    assert_equal @order, booking.reload.order
+    assert_equal @order, membership.reload.order
     assert_no_match(/product \d+/i, output.string)
-    assert_summary output, dry_run: false, orders: 1, restored: 1, review: 0, tickets: 1, hostels: 1, donations: 2, memberships: 1
+    assert_summary output, dry_run: false, orders: 0, converted: 1, restored: 0, review: 0, tickets: 0
   ensure
     previous_flag ? ENV["FRIENDS_ENABLED"] = previous_flag : ENV.delete("FRIENDS_ENABLED")
   end
@@ -218,20 +246,19 @@ class HistoricalOrderCorrectionRunnerTest < ActiveSupport::TestCase
     end
   end
 
-  test "one old order restores a hostel booking using current pricing" do
+  test "converted hostel booking uses current pricing on basket review" do
     booking = @owner.hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 25), mixed_dorm_beds: 1)
     draft = booking.order
     booking.product.update_column(:order_id, @order.id)
     draft.destroy!
     OrderCorrectionLock.set!(true)
 
-    assert_difference "HostelBooking.count", 1 do
+    assert_no_difference "HostelBooking.count" do
       HistoricalOrderCorrectionRunner.new(apply: true, output: StringIO.new).call
     end
-    replacement = @owner.hostel_bookings.where.not(id: booking.id).sole
-    assert replacement.order.draft?
-    assert_equal 1, replacement.mixed_dorm_beds
-    assert_equal Date.current, replacement.priced_on
+    assert booking.reload.order.draft?
+    OrderRepricingService.call(order: @order.reload)
+    assert_equal Date.current, booking.reload.priced_on
     assert_equal @order, booking.reload.order
   end
 
@@ -302,7 +329,7 @@ class HistoricalOrderCorrectionRunnerTest < ActiveSupport::TestCase
     assert_not HistoricalOrderCorrection.exists?(order: eligible)
   end
 
-  test "an unpaid historical Friends membership can be recreated after its order is canceled" do
+  test "conversion retains an unpaid historical Friends membership" do
     previous_flag = ENV["FRIENDS_ENABLED"]
     ENV["FRIENDS_ENABLED"] = "true"
     draft = @owner.draft_order!
@@ -313,15 +340,14 @@ class HistoricalOrderCorrectionRunnerTest < ActiveSupport::TestCase
     draft.destroy!
     OrderCorrectionLock.set!(true)
 
-    assert_difference "FriendMembership.count", 1 do
+    assert_no_difference "FriendMembership.count" do
       HistoricalOrderCorrectionRunner.new(apply: true, output: StringIO.new).call
     end
 
-    replacement = @participant.friend_memberships.where.not(id: original.id).sole
-    assert_equal "silver", replacement.tier
-    assert replacement.show_badge?
-    assert replacement.show_in_sponsor_list?
-    assert replacement.order.draft?
+    assert_equal "silver", original.tier
+    assert original.show_badge?
+    assert original.show_in_sponsor_list?
+    assert original.reload.order.draft?
     assert_equal @order, original.reload.order
     assert_nil FriendBenefits.new(@participant).active_membership
   ensure
@@ -330,10 +356,11 @@ class HistoricalOrderCorrectionRunnerTest < ActiveSupport::TestCase
 
   private
 
-  def assert_summary(output, dry_run:, orders:, restored:, review:, tickets:, hostels: 0, donations: 0, memberships: 0, incomplete: 0)
+  def assert_summary(output, dry_run:, orders:, restored:, review:, tickets:, converted: 0, hostels: 0, donations: 0, memberships: 0, incomplete: 0)
     incomplete_line = "  Not fully restored (no Admin review): #{incomplete}\n" if incomplete.positive?
     assert_includes output.string, <<~SUMMARY
       Summary: Canceled orders: #{orders}#{' (dry run)' if dry_run}
+        Converted to draft: #{converted}
         Fully restored: #{restored}
         Admin review required: #{review}
       #{incomplete_line}  Replacement Tickets: #{tickets}

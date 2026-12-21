@@ -33,6 +33,8 @@ class HistoricalOrderCorrectionPreview
         "deferred: #{deferred_users[user_id].join('; ')}"
       elsif orders.many? || draft_has_other_products
         "ticket-only review"
+      elsif Order.submitted.where(user_id: user_id).count == 1 && (!draft || (draft.products.empty? && draft.payments.empty?))
+        "direct conversion to draft possible; product eligibility must be checked"
       else
         "full restoration requires eligibility and availability checks"
       end
@@ -79,8 +81,8 @@ class HistoricalOrderCorrectionPreview
 
   def exclusion_reason(order)
     return "already canceled" if order.cancelled?
-    return "successful payment" if order.payments.any?(&:paid?)
     return "active or unresolved payment" if order.payments.any? { |payment| payment.reconciliation_required? || payment.status.in?(Payment::RETRYABLE_MOLLIE_STATUSES) }
+    return "successful payment" if order.payments.any?(&:paid?)
     return "ambiguous payment or reversal history" if order.payments.any? do |payment|
       payment.provider != "mollie" || payment.settlement_id.present? || payment.amount_refunded_cents != 0 ||
         payment.amount_charged_back_cents != 0 || payment.refunds.any? || payment.chargebacks.any? || payment.order_snapshot.present?

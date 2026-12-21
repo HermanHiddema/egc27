@@ -694,6 +694,13 @@ class ParticipantTest < ActiveSupport::TestCase
     assert_not participants(:three).deletable?
   end
 
+  test "deletable? is false when a canceled order must retain its ticket" do
+    participant = participants(:three)
+    participant.order.update_columns(status: "canceled", cancelled_at: Time.current)
+
+    assert_not participant.reload.deletable?
+  end
+
   test "changes and deletions are recorded by paper trail" do
     participant = participants(:three).dup
     participant.egd_pin = nil

@@ -5,6 +5,8 @@ class HistoricalOrderSettlementTest < ActiveSupport::TestCase
   setup do
     @participant = participants(:unconfirmed)
     @order = @participant.order
+    booking = @participant.user.hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 25), mixed_dorm_beds: 1)
+    booking.order.update_column(:status, "submitted")
     OrderCorrectionLock.set!(true)
     HistoricalOrderCorrectionRunner.new(apply: true, output: StringIO.new).call
     OrderCorrectionLock.set!(false)
