@@ -430,7 +430,7 @@ class Payment < ApplicationRecord
     return unless saved_change_to_status?
     return unless provider == "mollie" && status.in?(%w[canceled expired failed])
 
-    OrderCorrectionLock.unless_enabled { OrderRepricingService.call(order: order, date: Date.current) }
+    OrderCorrectionLock.unless_enabled { OrderRepricingService.call(order: order, date: Date.current) if order.draft? }
   end
 
   def became_terminal?
