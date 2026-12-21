@@ -175,7 +175,7 @@ class HistoricalOrderCorrectionRunner
   end
 
   def direct_conversion_safe?(user, order)
-    return false if order.products.empty? || order.friends_products_blocked?
+    return false if order.products.empty? || order.friends_products_blocked? || order.payments.exists?
 
     tickets = []
     bookings = []
