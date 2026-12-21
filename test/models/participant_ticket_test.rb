@@ -37,10 +37,23 @@ class ParticipantTicketTest < ActiveSupport::TestCase
 
   test "changes to attendance or age reprice an open product through the pricing service" do
     participant = participants(:three)
+    participant.order.update_column(:status, "draft")
     travel_to Time.zone.local(2026, 9, 1) do
       participant.update!(age_group: "12-17", attendance_option: "weekend_only")
     end
     assert_equal 3000, participant.reload.participant_ticket.price_cents
+  end
+
+  test "changing participant details does not reprice a submitted order" do
+    participant = participants(:three)
+    ticket = participant.participant_ticket
+    original_price = ticket.price_cents
+
+    travel_to Time.zone.local(2026, 9, 1) do
+      participant.update!(age_group: "12-17", attendance_option: "weekend_only")
+    end
+
+    assert_equal original_price, ticket.reload.price_cents
   end
 
   test "changing the participant does not change an already paid ticket price" do

@@ -54,6 +54,7 @@ class ParticipantTest < ActiveSupport::TestCase
   test "explicit repricing updates an unpaid ticket after the pricing tier changes" do
     participant = participants(:three)
     order = participant.order
+    order.update_column(:status, "draft")
 
     travel_to Date.new(2026, 8, 31) do
       OrderRepricingService.call(order:, date: Date.current)
@@ -692,6 +693,13 @@ class ParticipantTest < ActiveSupport::TestCase
 
   test "deletable? is false when a submitted order must retain its ticket" do
     assert_not participants(:three).deletable?
+  end
+
+  test "deletable? is false when a canceled order must retain its ticket" do
+    participant = participants(:three)
+    participant.order.update_columns(status: "canceled", cancelled_at: Time.current)
+
+    assert_not participant.reload.deletable?
   end
 
   test "changes and deletions are recorded by paper trail" do

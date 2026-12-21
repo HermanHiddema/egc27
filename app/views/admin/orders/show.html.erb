@@ -27,6 +27,9 @@
     <% if @order.cancellable? %>
       <%= button_to "Cancel order", cancel_admin_order_path(@order), method: :patch, params: { return_order_id: @return_order&.id }.compact, class: "btn-secondary mt-5", form: { data: { controller: "order-cancellation", action: "submit->order-cancellation#confirm", order_cancellation_message_value: admin_order_cancellation_message(@order) } } %>
     <% end %>
+    <% if @order.cancelled? && HistoricalOrderCorrection.exists?(order: @order) %>
+      <%= link_to "Settle historical Order", new_admin_order_historical_order_settlement_path(@order), class: "btn-secondary mt-5 inline-block" %>
+    <% end %>
     <% if @order.draft? %>
       <% if @order.editable? %>
         <%= link_to "Review / edit draft", edit_admin_order_path(@order), class: "btn-secondary mt-5 inline-block" %>

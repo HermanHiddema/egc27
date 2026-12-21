@@ -223,6 +223,33 @@ end
     assert_select "select[name='payment[payment_method]'] option[value='mollie']", count: 0
   end
 
+  test "admin payment form and submission preserve a historical submitted order price" do
+    sign_in users(:admin)
+    order = orders(:three)
+    product = order.products.sole
+    original_price = product.price_cents
+    date = Date.new(2027, 6, 1)
+    assert_not_equal original_price, product.productable.price_for(date: date)
+
+    travel_to date do
+      get new_admin_order_payment_path(order)
+      assert_response :success
+      assert_select "input[name='confirmed_total_cents'][value=?]", original_price.to_s
+      assert_equal original_price, product.reload.price_cents
+
+      assert_difference "Payment.count", 1 do
+        post admin_order_payments_path(order), params: {
+          confirmed_total_cents: original_price,
+          payment: { description: "Historical cash payment", payment_method: "cash", payment_date: date.iso8601 }
+        }
+      end
+      assert_redirected_to admin_order_path(order)
+    end
+
+    assert_equal original_price, product.reload.price_cents
+    assert_equal original_price, order.payments.sole.amount_cents
+  end
+
   test "opening the basket for a participant without a ticket stays read-only" do
     sign_in users(:admin)
     create_ticketless_participant

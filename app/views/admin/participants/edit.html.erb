@@ -53,8 +53,8 @@
         <p class="text-sm text-neutral-700">This participant has a successful payment and cannot be deleted.</p>
       <% elsif @participant.blocking_payments? %>
         <p class="text-sm text-neutral-700">This participant has an open or pending payment and cannot be deleted until it resolves.</p>
-      <% elsif @participant.submitted_ticket_order? %>
-        <p class="text-sm text-neutral-700">This participant has a ticket in a submitted Order and cannot be deleted. Canceled Orders and their ticket history are kept.</p>
+      <% elsif @participant.retained_ticket_order? %>
+        <p class="text-sm text-neutral-700">This participant has a ticket in a submitted or canceled Order and cannot be deleted because Order history is retained.</p>
       <% else %>
         <p class="text-sm text-neutral-700">This participant cannot be deleted.</p>
       <% end %>

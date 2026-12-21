@@ -132,8 +132,8 @@ class Admin::ParticipantsController < ApplicationController
         "Participants with a successful payment cannot be deleted."
       elsif @participant.blocking_payments?
         "Participants with an open or pending payment cannot be deleted."
-      elsif @participant.submitted_ticket_order?
-        "Participants in a submitted order cannot be deleted."
+      elsif @participant.retained_ticket_order?
+        "Participants with tickets in submitted or canceled Orders cannot be deleted because Order history is retained."
       else
         "Participants with an open or pending payment cannot be deleted."
       end

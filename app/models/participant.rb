@@ -305,18 +305,14 @@ class Participant < ApplicationRecord
     end
   end
 
-  # Admins may only delete participants with no current paid, charged-back or
-  # refunded payment status and no open/pending payment. A payment that is still in
-  # flight at a provider (e.g. Mollie) could complete after the participant
-  # and its payment records are gone, leaving the app with money received but
-  # nothing to reconcile it against, so deletion is blocked until that payment
-  # resolves.
+  # Retain participants with financial history or tickets in submitted or
+  # canceled Orders. Active payments must also remain available to reconcile.
   def deletable?
-    donations.none? && friend_memberships.none? && !charged_back? && !refunded? && !blocking_payments? && !submitted_ticket_order?
+    donations.none? && friend_memberships.none? && !charged_back? && !refunded? && !blocking_payments? && !retained_ticket_order?
   end
 
-  def submitted_ticket_order?
-    participant_tickets.joins(product: :order).where(orders: { status: "submitted" }).exists?
+  def retained_ticket_order?
+    participant_tickets.joins(product: :order).where(orders: { status: %w[submitted canceled] }).exists?
   end
 
   # Deleting the last participant of a user leaves an account behind that no

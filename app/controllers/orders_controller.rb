@@ -13,7 +13,7 @@ class OrdersController < ApplicationController
 
     @requires_confirmation = ticket_products? && !current_user.confirmed?
     old_benefits_versions = draft_benefits_versions
-    OrderRepricingService.call(order: @order, date: Date.current) if @order.persisted? && !@requires_confirmation
+    OrderRepricingService.call(order: @order, date: Date.current) if @order.persisted? && !@requires_confirmation && !@order_correction_locked
     if old_benefits_versions != draft_benefits_versions && flash[:friends_benefits_changed] != "alert"
       flash.now[:notice] = "Friends benefits changed. Please review the updated package before checkout."
       flash.now[:friends_benefits_changed] = "notice"
@@ -36,23 +36,11 @@ class OrdersController < ApplicationController
 
   def index
     orders = current_user.orders.history
-    orders = orders.where(cancelled_at: nil).where.not(id: Payment.completed.select(:order_id)) if params[:outstanding] == "1"
+    orders = orders.where(id: outstanding_orders.map(&:id)) if params[:outstanding] == "1"
     @orders = orders.includes(:payments, products: :productable).order(created_at: :desc, id: :desc).to_a
     preload_order_display_associations(@orders)
-    @display_totals = @orders.to_h do |order|
-      total = if order.payment_action.in?([:pay, :retry])
-        OrderRepricingService.preview_total_cents(order:, date: Date.current)
-      else
-        order.display_total_cents
-      end
-      [order.id, total]
-    end
-    @orders_with_changed_totals = @orders.filter_map do |order|
-      next unless order.payment_action.in?([:pay, :retry])
-
-      last_payment = order.payments.max_by { |payment| [payment.created_at, payment.id] }
-      order.id if last_payment && last_payment.amount_cents != @display_totals[order.id]
-    end
+    @display_totals = @orders.to_h { |order| [order.id, order.display_total_cents] }
+    @orders_with_changed_totals = []
     @show_simulation_controls = mollie_simulation_enabled?
   end
 
@@ -72,7 +60,7 @@ class OrdersController < ApplicationController
   end
 
   def show_submitted
-    @total_changed_since_last_payment_attempt = reprice_orders_for_display([@order]).include?(@order.id)
+    @total_changed_since_last_payment_attempt = false
     @products = @order.products_for_display
     @latest_payment = @order.payments.order(created_at: :desc, id: :desc).first
     @payments = @order.payments.order(created_at: :desc, id: :desc)
@@ -191,15 +179,10 @@ class OrdersController < ApplicationController
         redirect_to submitted_order_path(@order), notice: "This Order is closed."
       elsif action == :pending
         redirect_to submitted_order_path(@order), notice: "Your payment is already being processed."
+      elsif action != :resume
+        redirect_to submitted_order_path(@order), alert: "This historical Order cannot start another payment. Please contact the organizers."
       else
-        OrderRepricingService.call(order: @order, date: Date.current) unless action == :resume
-        if action != :resume && (params[:confirmed_total_cents].blank? || params[:confirmed_total_cents].to_i != @order.total_cents)
-          redirect_to submitted_order_path(@order), alert: "The Order total has changed. Please review the updated total before paying."
-        elsif simulate_mollie_payment? && action != :resume
-          simulate_order_payment!
-        else
-          start_checkout
-        end
+        start_checkout
       end
     end
   rescue ActiveRecord::RecordInvalid => e
@@ -341,7 +324,7 @@ class OrdersController < ApplicationController
   end
 
   def set_basket_order
-    unless request.headers["Purpose"] == "prefetch" || request.headers["X-Sec-Purpose"].to_s.include?("prefetch") || request.headers["Sec-Purpose"].to_s.include?("prefetch")
+    unless @order_correction_locked || request.headers["Purpose"] == "prefetch" || request.headers["X-Sec-Purpose"].to_s.include?("prefetch") || request.headers["Sec-Purpose"].to_s.include?("prefetch")
       DeferredParticipantTickets.call(current_user)
     end
     @order = current_user.orders.drafts.first || current_user.orders.build(status: "draft")
@@ -357,25 +340,6 @@ class OrdersController < ApplicationController
 
   def active_payment?
     @order.payments.pending_or_open.exists?
-  end
-
-  def reprice_orders_for_display(orders)
-    last_payment_amounts = {}
-    orders.each do |order|
-      payments = order.payments.to_a
-      next if order.cancelled? || payments.any?(&:paid?) ||
-        payments.any? { |payment| payment.status.in?(%w[open pending authorized]) }
-
-      last_payment = payments.max_by { |payment| [payment.created_at, payment.id] }
-
-      OrderRepricingService.call(order:, date: Date.current)
-      order.association(:products).reset
-      order.association(:payments).reset
-      last_payment_amounts[order.id] = last_payment.amount_cents if last_payment
-    end
-
-    preload_order_display_associations(orders)
-    orders.filter_map { |order| order.id if last_payment_amounts[order.id] && last_payment_amounts[order.id] != order.display_total_cents }
   end
 
   def preload_order_display_associations(orders)

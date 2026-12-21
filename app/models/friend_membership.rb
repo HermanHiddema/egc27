@@ -62,12 +62,13 @@ class FriendMembership < ApplicationRecord
   def purchase_error
     name = "#{participant.first_name} #{participant.last_name}"
     if order&.draft? || order.nil?
-      draft = participant.friend_memberships.joins(product: :order).where(orders: { status: "draft" }).where.not(id: id).exists?
+      draft = participant.friend_memberships.joins(product: :order).where(orders: { status: "draft", cancelled_at: nil }).where.not(id: id).exists?
       return "#{name} already has a Friends membership in a draft Order. Remove it before adding another." if draft
     end
 
     pending = participant.friend_memberships.joins(product: { order: :payments })
-      .where(payments: { status: %w[open pending authorized] }).where.not(id: id).exists?
+      .where(orders: { cancelled_at: nil }, payments: { status: %w[open pending authorized] })
+      .where.not(orders: { status: "canceled" }).where.not(id: id).exists?
     return "#{name} already has a Friends payment in progress. Complete it before adding another membership." if pending
 
     active = FriendBenefits.new(participant).active_membership

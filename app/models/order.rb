@@ -302,6 +302,36 @@ class Order < ApplicationRecord
     end
   end
 
+  # Used only by the historical correction while holding the Order lock.
+  # Original tickets stay untouched and remain available for reconciliation.
+  def cancel_historical_unpaid!
+    raise ActiveRecord::RecordNotSaved, "Order cannot be corrected" unless cancellable?
+
+    @correcting_historical = true
+    update!(status: "canceled", cancelled_at: Time.current)
+  ensure
+    @correcting_historical = false
+  end
+
+  # Used only by the historical correction while holding the Order lock.
+  def return_historical_to_draft!
+    raise ActiveRecord::RecordNotSaved, "Order cannot be corrected" unless cancellable?
+
+    @returning_historical_to_draft = true
+    update!(status: "draft")
+  ensure
+    @returning_historical_to_draft = false
+  end
+
+  def restore_historical_for_manual_payment!
+    raise ActiveRecord::RecordNotSaved, "Order is not an eligible historical correction" unless cancelled? && HistoricalOrderCorrection.exists?(order_id: id)
+
+    @restoring_historical = true
+    update!(status: "submitted", cancelled_at: nil)
+  ensure
+    @restoring_historical = false
+  end
+
   alias amount_cents total_cents
 
   def closed?
@@ -371,12 +401,17 @@ class Order < ApplicationRecord
 
     old_status, new_status = status_change_to_be_saved
     return if old_status == "draft" && new_status == "submitted" && @submitting
+    return if old_status == "submitted" && new_status == "canceled" && @correcting_historical
+    return if old_status == "submitted" && new_status == "draft" && @returning_historical_to_draft
+    return if old_status == "canceled" && new_status == "submitted" && @restoring_historical
 
     errors.add(:status, "can only change through order submission")
   end
 
   def cancellation_changes_are_valid
-    valid_cancellation = @cancelling && cancelled_at.present? && cancelled_at_in_database.nil? && submitted? &&
+    return if @restoring_historical && cancelled_at.nil? && cancelled_at_in_database.present?
+
+    valid_cancellation = (@cancelling || @correcting_historical) && cancelled_at.present? && cancelled_at_in_database.nil? && (submitted? || @correcting_historical) &&
       !payments.completed.exists? && !payments.pending_or_open.exists?
     return if valid_cancellation
 
