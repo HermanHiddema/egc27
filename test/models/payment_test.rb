@@ -175,9 +175,11 @@ class PaymentTest < ActiveSupport::TestCase
     assert_not_includes Payment.blocking, expired
   end
 
-  test "a terminal unsuccessful Mollie attempt reprices an open order" do
+  test "a terminal unsuccessful Mollie attempt reprices a draft order" do
     participant = participants(:three)
-    product = participant.order.products.sole
+    order = participant.order
+    order.update_column(:status, "draft")
+    product = order.products.sole
     old_price = product.price_cents
     payment = Payment.create!(participant:, status: "pending", amount_cents: old_price, description: "Attempt")
 
