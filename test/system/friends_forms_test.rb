@@ -40,6 +40,10 @@ class FriendsFormsTest < ApplicationSystemTestCase
     find("label", text: "Bronze").click
     assert_selector "input[name='friend_membership[tier]'][value='bronze']:checked", visible: :all
     mark = find("#friend_membership_show_badge + svg", visible: :all)
+    assert_checked_field "Display online and on my physical conference badge"
+    assert_equal "1", mark.style("opacity")["opacity"]
+    uncheck "Display online and on my physical conference badge"
+    assert_unchecked_field "Display online and on my physical conference badge"
     assert_equal "0", mark.style("opacity")["opacity"]
     check "Display online and on my physical conference badge"
     assert_checked_field "Display online and on my physical conference badge"

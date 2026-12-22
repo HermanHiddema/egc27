@@ -473,7 +473,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_000002) do
   add_foreign_key "historical_order_correction_items", "historical_order_corrections"
   add_foreign_key "historical_order_correction_items", "products", column: "original_product_id"
   add_foreign_key "historical_order_correction_items", "products", column: "replacement_product_id", on_delete: :nullify
-  add_foreign_key "historical_order_correction_notices", "users"
+  add_foreign_key "historical_order_correction_notices", "users", on_delete: :cascade
   add_foreign_key "historical_order_corrections", "orders"
   add_foreign_key "hostel_bookings", "users"
   add_foreign_key "menu_items", "menu_items", column: "parent_id"
