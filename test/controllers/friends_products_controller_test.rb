@@ -20,6 +20,28 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "recognition defaults to checked and preserves unchecked choices after errors" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+
+    [[new_donation_order_path, "donation"], [new_membership_order_path, "friend_membership"]].each do |path, scope|
+      get path
+      assert_response :success
+      assert_select "input[type=checkbox][name='#{scope}[show_in_sponsor_list]'][checked]"
+    end
+
+    assert_select "input[type=checkbox][name='friend_membership[show_badge]'][checked]"
+
+    post create_donation_order_path, params: { donation: { participant_id: "", amount_option: "", show_in_sponsor_list: "0" } }
+    assert_response :unprocessable_entity
+    assert_select "input[type=checkbox][name='donation[show_in_sponsor_list]'][checked]", count: 0
+
+    post create_membership_order_path, params: { friend_membership: { participant_id: "", tier: "", show_badge: "0", show_in_sponsor_list: "0" } }
+    assert_response :unprocessable_entity
+    assert_select "input[type=checkbox][name='friend_membership[show_in_sponsor_list]'][checked]", count: 0
+    assert_select "input[type=checkbox][name='friend_membership[show_badge]'][checked]", count: 0
+  end
+
   test "membership form defaults to Bronze and preserves explicitly selected tiers" do
     ENV["FRIENDS_ENABLED"] = "true"
     sign_in users(:one)

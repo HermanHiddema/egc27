@@ -41,8 +41,8 @@ class FriendsFormsTest < ApplicationSystemTestCase
     assert_selector "input[name='friend_membership[tier]'][value='bronze']:checked", visible: :all
     mark = find("#friend_membership_show_badge + svg", visible: :all)
     assert_equal "0", mark.style("opacity")["opacity"]
-    check "Show my online and physical conference badges"
-    assert_checked_field "Show my online and physical conference badges"
+    check "Display online and on my physical conference badge"
+    assert_checked_field "Display online and on my physical conference badge"
     assert_equal "1", mark.style("opacity")["opacity"]
     assert_text "After production deadlines, physical or printed materials can not be changed to reflect changes here"
   end

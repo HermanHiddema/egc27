@@ -6,7 +6,8 @@ class FriendsProductsController < ApplicationController
 
   def new_donation
     suppress_prompt_on_return
-    @form_values = { participant_id: @participants.find { |participant| participant.uuid == params[:participant_id] }&.uuid } if params[:participant_id].present?
+    @form_values = { show_in_sponsor_list: "1" }
+    @form_values[:participant_id] = @participants.find { |participant| participant.uuid == params[:participant_id] }&.uuid if params[:participant_id].present?
     render :new_donation
   end
 
@@ -40,7 +41,7 @@ class FriendsProductsController < ApplicationController
 
   def new_membership
     suppress_prompt_on_return
-    @form_values = { tier: FriendsProgram::TIERS.key?(params[:tier]) ? params[:tier] : "bronze" }
+    @form_values = { tier: FriendsProgram::TIERS.key?(params[:tier]) ? params[:tier] : "bronze", show_badge: "1", show_in_sponsor_list: "1" }
     @form_values[:participant_id] = @participants.find { |participant| participant.uuid == params[:participant_id] }&.uuid if params[:participant_id].present?
     render :new_membership
   end

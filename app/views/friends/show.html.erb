@@ -5,7 +5,7 @@
   <div class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm space-y-8">
     <section class="space-y-4">
       <p>DraGo wants to host an unforgettable Go festival for players on any budget, so registration fees are as low as possible. Do you have a little extra room in your budget? Then please support DraGo by joining the official “Friends of DraGo” program to upgrade your registration and unlock your rewards.</p>
-      <p>You can also make a straightforward donation to the EGC.</p>
+      <p>You can also make a straightforward <%= link_to "donation", user_signed_in? ? new_donation_order_path(from: "friends") : friends_path(anchor: "donations"), class: "text-brand-blue-700 underline" %> to the EGC. (<%= link_to "See below", friends_path(anchor: "donations"), class: "text-brand-blue-700 underline" %>)</p>
       <p>Not ready to decide today? You can join the Friends program anytime in your private menu (top-right corner after logging in).<p>
     </section>
     <section class="space-y-4">
