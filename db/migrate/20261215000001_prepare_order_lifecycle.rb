@@ -10,6 +10,5 @@ class PrepareOrderLifecycle < ActiveRecord::Migration[8.1]
     change_column_default :orders, :status, from: "draft", to: "submitted"
     remove_check_constraint :orders, name: "canceled_orders_have_timestamp"
     remove_check_constraint :orders, name: "orders_status_valid"
-    add_check_constraint :orders, "status IN ('draft', 'submitted')", name: "orders_status_valid"
   end
 end
