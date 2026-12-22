@@ -7,6 +7,12 @@ class EgdSyncJob < ApplicationJob
   queue_as :default
 
   def perform(participant_id = nil)
+    OrderCorrectionLock.unless_enabled { sync_participants(participant_id) }
+  end
+
+  private
+
+  def sync_participants(participant_id)
     lookup = EgdLookupService.new
     updated = 0
 
@@ -20,8 +26,6 @@ class EgdSyncJob < ApplicationJob
     Rails.logger.info("EGD sync finished updated=#{updated}")
     updated
   end
-
-  private
 
   def sync(participant, lookup)
     pin = participant.egd_pin.to_s.strip

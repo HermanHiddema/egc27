@@ -183,6 +183,7 @@ end
   end
 
   test "admin sees all participants with email, status and edit link" do
+    orders(:unconfirmed).update_column(:status, "draft")
     sign_in users(:admin)
     get admin_participants_path
 
@@ -382,6 +383,7 @@ end
   end
 
   test "admin can filter by status pending" do
+    orders(:unconfirmed).update_column(:status, "draft")
     sign_in users(:admin)
     get admin_participants_path(status: "unconfirmed")
 
@@ -411,10 +413,10 @@ end
     assert_no_match "Bob Jones", response.body
     assert_no_match participants(:four).email, response.body
 
-    get admin_participants_path(status: "email_confirmed", sort: "status")
+    get admin_participants_path(status: "canceled", sort: "status")
     assert_match "Bob Jones", response.body
     assert_match participants(:four).email, response.body
-    assert_select "tbody tr", text: /Bob Jones.*Confirmed/m
+    assert_select "tbody tr", text: /Bob Jones.*Canceled/m
 
     get admin_participants_path(sort: "status", direction: "asc")
     statuses = css_select("tbody tr td:nth-child(7)").map { |cell| cell.text.strip }
@@ -536,7 +538,28 @@ end
     end
 
     assert_redirected_to admin_participants_path
-    assert_equal "Participants in a submitted order cannot be deleted.", flash[:alert]
+    assert_equal "Participants with tickets in submitted or canceled Orders cannot be deleted because Order history is retained.", flash[:alert]
+  end
+
+  test "admin cannot delete a participant whose ticket is in a canceled order" do
+    sign_in users(:admin)
+    participant = participants(:three)
+    ticket = participant.participant_tickets.sole
+    product = ticket.product
+    participant.order.update_columns(status: "canceled", cancelled_at: Time.current)
+
+    get edit_admin_participant_path(participant)
+    assert_response :success
+    assert_select "input[type=submit][value='Delete participant']", count: 0
+    assert_match "ticket in a submitted or canceled Order", response.body
+
+    assert_no_difference ["Participant.count", "ParticipantTicket.count", "Product.count"] do
+      delete admin_participant_path(participant)
+    end
+
+    assert_redirected_to admin_participants_path
+    assert_equal "Participants with tickets in submitted or canceled Orders cannot be deleted because Order history is retained.", flash[:alert]
+    assert_equal product.id, ticket.reload.product.id
   end
 
   test "admin cannot delete a participant with a successful payment" do
@@ -652,7 +675,7 @@ end
     end
 
     assert_redirected_to admin_participants_path
-    assert_equal "Participants in a submitted order cannot be deleted.", flash[:alert]
+    assert_equal "Participants with tickets in submitted or canceled Orders cannot be deleted because Order history is retained.", flash[:alert]
     assert User.exists?(users(:dave).id)
   end
 
@@ -722,7 +745,7 @@ end
 
     assert_response :success
     assert_select "input[type='submit'][value='Delete participant']", count: 0
-    assert_match "Canceled Orders and their ticket history are kept", response.body
+    assert_match "ticket in a submitted or canceled Order and cannot be deleted because Order history is retained", response.body
     assert_no_match "open or pending payment", response.body
   end
 

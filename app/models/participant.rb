@@ -21,6 +21,7 @@
 #  rank                          :integer
 #  rating                        :integer
 #  second_week                   :boolean          default(TRUE)
+#  ticket_addition_deferred      :boolean          default(FALSE), not null
 #  uuid                          :uuid             not null
 #  weekend                       :boolean          default(TRUE)
 #  created_at                    :datetime         not null
@@ -128,6 +129,7 @@ class Participant < ApplicationRecord
   before_validation :normalize_rating
   before_validation :set_implicit_policy_acceptance
   before_validation :apply_attendance_option
+  around_save :defer_automatic_ticket_when_basket_locked
   after_commit :reprice_open_ticket_order, on: [:create, :update], if: :pricing_inputs_changed?
 
   after_commit :sync_from_egd, on: [:create, :update], if: -> { saved_change_to_egd_pin? && egd_pin.present? }
@@ -172,9 +174,9 @@ class Participant < ApplicationRecord
       .order(created_at: :desc, id: :desc).first
   end
 
-  def latest_refunded_ticket_order
+  def latest_reversed_ticket_order
     participant_tickets.filter_map do |ticket|
-      ticket.product&.order if ticket.invalidated_by_full_refund?
+      ticket.product&.order if ticket.invalidated_by_full_reversal?
     end.max_by { |order| [order.created_at, order.id] }
   end
 
@@ -182,7 +184,7 @@ class Participant < ApplicationRecord
     return false unless player?
     return false if valid_admission?
     return false if participant_tickets.joins(product: { order: :payments })
-      .where(orders: { cancelled_at: nil }).merge(Payment.pending_or_open).exists?
+      .where(invalidated_at: nil, orders: { cancelled_at: nil }).merge(Payment.pending_or_open).exists?
 
     true
   end
@@ -303,18 +305,14 @@ class Participant < ApplicationRecord
     end
   end
 
-  # Admins may only delete participants with no current paid, charged-back or
-  # refunded payment status and no open/pending payment. A payment that is still in
-  # flight at a provider (e.g. Mollie) could complete after the participant
-  # and its payment records are gone, leaving the app with money received but
-  # nothing to reconcile it against, so deletion is blocked until that payment
-  # resolves.
+  # Retain participants with financial history or tickets in submitted or
+  # canceled Orders. Active payments must also remain available to reconcile.
   def deletable?
-    donations.none? && friend_memberships.none? && !charged_back? && !refunded? && !blocking_payments? && !submitted_ticket_order?
+    donations.none? && friend_memberships.none? && !charged_back? && !refunded? && !blocking_payments? && !retained_ticket_order?
   end
 
-  def submitted_ticket_order?
-    participant_tickets.joins(product: :order).where(orders: { status: "submitted" }).exists?
+  def retained_ticket_order?
+    participant_tickets.joins(product: :order).where(orders: { status: %w[submitted canceled] }).exists?
   end
 
   # Deleting the last participant of a user leaves an account behind that no
@@ -327,7 +325,7 @@ class Participant < ApplicationRecord
 
   def automatic_status
     return "paid" if valid_admission?
-    return "canceled" if player? && participant_tickets.any?(&:invalidated_by_full_refund?)
+    return "canceled" if player? && participant_tickets.none?(&:provisional?)
     return "email_confirmed" if confirmed?
 
     "unconfirmed"
@@ -432,6 +430,19 @@ class Participant < ApplicationRecord
 
   def ensure_participant_ticket
     participant_tickets.build if player? && participant_tickets.empty?
+  end
+
+  def defer_automatic_ticket_when_basket_locked
+    return yield unless user && player? && participant_tickets.target.any?(&:new_record?)
+
+    draft = user.draft_order!
+    draft.with_lock do
+      if draft.draft? && !draft.editable?
+        participant_tickets.target.reject!(&:new_record?)
+        self.ticket_addition_deferred = true
+      end
+      yield
+    end
   end
 
   # Refreshes rank and rating from the European Go Database for the new pin.

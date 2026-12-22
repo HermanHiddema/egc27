@@ -48,7 +48,7 @@ class Admin::BasketsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{add_participant_admin_order_path(order)}'] input[role='combobox']"
   end
 
-  test "submitting an Admin Order does not create a replacement draft or block the next Order" do
+  test "an Admin Order stays draft until payment and then permits the next Order" do
     post admin_orders_path
     order = users(:admin).orders.drafts.sole
     post admin_order_participants_path(order), params: {
@@ -58,9 +58,13 @@ class Admin::BasketsControllerTest < ActionDispatch::IntegrationTest
 
     assert_no_difference "Order.count" do
       patch submit_admin_order_path(order), params: { confirmed_total_cents: order.total_cents }
-      assert_redirected_to admin_order_path(order)
+      assert_redirected_to new_admin_order_payment_path(order)
       follow_redirect!
       assert_response :success
+      assert order.reload.draft?
+      post admin_order_payments_path(order), params: { confirmed_total_cents: order.total_cents,
+        payment: { description: "Cash", payment_date: Date.current, payment_method: "cash" } }
+      assert_redirected_to admin_order_path(order)
       get order_path, headers: { "X-Sec-Purpose" => "prefetch" }
       assert_response :success
       get admin_orders_path
@@ -328,7 +332,8 @@ class Admin::BasketsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to edit_admin_order_path(order)
     assert_equal users(:two), order.products.sole.productable.participant.user
     patch submit_admin_order_path(order), params: { confirmed_total_cents: order.total_cents }
-    assert_redirected_to admin_order_path(order)
+    assert_redirected_to new_admin_order_payment_path(order)
+    assert order.reload.draft?
     post admin_order_payments_path(order), params: {
       confirmed_total_cents: order.total_cents,
       payment: { description: "Offline payment", payment_date: Date.current, payment_method: "cash" }

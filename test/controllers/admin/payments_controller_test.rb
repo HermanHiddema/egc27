@@ -3,6 +3,17 @@ require "test_helper"
 class Admin::PaymentsControllerTest < ActionDispatch::IntegrationTest
   include ActionMailer::TestHelper
 
+  test "payment details show the payment amount and linked order without the current order total" do
+    payment = payments(:open_payment)
+    sign_in users(:admin)
+    get admin_payment_path(payment)
+
+    assert_response :success
+    assert_select "dt", text: "Amount"
+    assert_select "dt", text: "Order total", count: 0
+    assert_select "a[href=?]", admin_order_path(payment.order), text: "Order ##{payment.order_id}"
+  end
+
   setup do
     payment = payments(:manual_payment)
     PaperTrail::Version.create!(item_type: "Payment", item_id: payment.id, event: "create", whodunnit: users(:admin).id.to_s)
@@ -212,6 +223,33 @@ end
     assert_select "select[name='payment[payment_method]'] option[value='mollie']", count: 0
   end
 
+  test "admin payment form and submission preserve a historical submitted order price" do
+    sign_in users(:admin)
+    order = orders(:three)
+    product = order.products.sole
+    original_price = product.price_cents
+    date = Date.new(2027, 6, 1)
+    assert_not_equal original_price, product.productable.price_for(date: date)
+
+    travel_to date do
+      get new_admin_order_payment_path(order)
+      assert_response :success
+      assert_select "input[name='confirmed_total_cents'][value=?]", original_price.to_s
+      assert_equal original_price, product.reload.price_cents
+
+      assert_difference "Payment.count", 1 do
+        post admin_order_payments_path(order), params: {
+          confirmed_total_cents: original_price,
+          payment: { description: "Historical cash payment", payment_method: "cash", payment_date: date.iso8601 }
+        }
+      end
+      assert_redirected_to admin_order_path(order)
+    end
+
+    assert_equal original_price, product.reload.price_cents
+    assert_equal original_price, order.payments.sole.amount_cents
+  end
+
   test "opening the basket for a participant without a ticket stays read-only" do
     sign_in users(:admin)
     create_ticketless_participant
@@ -244,7 +282,7 @@ end
     get new_admin_order_payment_path(order)
     assert_response :success
     assert_select "a[href='#{edit_admin_order_path(order)}']", text: "Review Order"
-    assert_select "form[action='#{admin_order_payments_path(order)}']", count: 0
+    assert_select "form[action='#{admin_order_payments_path(order)}']", count: 1
   end
 
   test "admin can record a manual payment for the full Order" do
@@ -404,7 +442,7 @@ end
     sign_in users(:admin)
     booking = users(:one).hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 26), single_rooms: 1)
     order = booking.order
-    order.submit!
+    order.update_column(:status, "submitted")
     record_order_payment(order)
     payment = order.payments.last
     assert payment.admin_recorded?
@@ -705,7 +743,7 @@ end
       departure_date: Date.new(2027, 7, 26),
       double_rooms: 1
     )
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     payment = Payment.build_for_hostel_booking(booking).tap do |hostel_payment|
       hostel_payment.status = "paid"
       hostel_payment.save!

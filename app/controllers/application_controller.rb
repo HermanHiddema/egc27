@@ -8,6 +8,7 @@ class ApplicationController < ActionController::Base
   before_action :configure_permitted_parameters, if: :devise_controller?
   before_action :set_navigation_menus
   before_action :set_paper_trail_whodunnit
+  around_action :protect_order_correction_writes
 
   helper_method :outstanding_orders, :dismissed_outstanding_order_ids, :friends_visible?
 
@@ -16,7 +17,9 @@ class ApplicationController < ActionController::Base
   end
 
   def outstanding_orders
-    @outstanding_orders ||= current_user.orders.submitted.where(cancelled_at: nil).where.not(id: Payment.completed.select(:order_id)).to_a
+    @outstanding_orders ||= current_user.orders.submitted.where(cancelled_at: nil)
+      .where.not(id: Payment.completed.select(:order_id))
+      .joins(:payments).where("payments.status IN (?) OR payments.reconciliation_required = ?", Payment::RETRYABLE_MOLLIE_STATUSES, true).distinct.to_a
   end
 
   def dismissed_outstanding_order_ids
@@ -41,6 +44,34 @@ class ApplicationController < ActionController::Base
   helper_method :visitor_friends_prompt
 
   protected
+
+  # A shared advisory lock lets existing requests finish before a maintainer
+  # enables the lock without changing the requests' transaction boundaries.
+  def protect_order_correction_writes
+    return yield unless order_correction_write?
+
+    OrderCorrectionLock.with_advisory_lock do
+      @order_correction_locked = OrderCorrectionLock.enabled?
+      if @order_correction_locked && !(controller_path == "orders" && action_name == "show")
+        render plain: OrderCorrectionLock::MESSAGE, status: :service_unavailable
+      else
+        yield
+      end
+    end
+  end
+
+  def order_correction_write?
+    return false if controller_path == "payments" && action_name == "webhook"
+    return false if devise_controller? && controller_path == "users/sessions"
+
+    return true unless request.get? || request.head?
+
+    # These GET actions have side effects such as repricing or confirmation.
+    { "orders" => %w[show new_participant], "users/confirmations" => %w[show],
+      "hostel_bookings" => %w[edit], "admin/orders" => %w[edit],
+      "admin/order_hostel_bookings" => %w[edit], "admin/order_payments" => %w[new] }
+      .fetch(controller_path, []).include?(action_name)
+  end
 
   def dismissed_outstanding_orders_cache_key
     "users/#{current_user.id}/dismissed_outstanding_order_ids"

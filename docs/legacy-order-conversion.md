@@ -1,19 +1,18 @@
-# Legacy order conversion
+# Historical Order correction
 
-Run migrations before using this one-off task. It does not run during deployment or startup. Take and verify a database backup, and run during a quiet maintenance window to avoid concurrent checkout and basket edits. The task commits each user's conversion separately; if it fails, review the error and rerun the dry run before continuing.
+The former `legacy_orders:convert_to_drafts` task is obsolete and disabled. It moved historical Products and removed Orders, so it must not be used for this correction.
 
-The original migration `20261106120000_introduce_orders_and_participant_tickets` made one order and one product per registration, copying the registration creation time to both. The migration entered main in commit `6d632a1f8d43730395b4ffcfa0177e967b8296f8` on 8 November 2026 at 17:46:25 Amsterdam time (16:46:25 UTC). Since deployment followed that commit, the task uses its commit timestamp as an exclusive cutoff: only records created before that instant are considered. It only converts participant ticket Orders and also requires matching item timestamps, a single product, consistent ownership, no payments, no cancellation, and no order, product, or item audit versions. Legacy hostel booking Orders are excluded: their booking form already required a commitment to pay. Hostel bookings already in an existing draft are preserved. Review every proposed and skipped order, especially conflicts and records with historical changes, before applying. The task deliberately leaves ambiguous orders for manual review.
+## Maintainer rollout
 
-Locally, or in a Railway shell connected to the intended service and database, run:
+These commands are instructions for a coordinated manual production rollout; deployment and correction do not happen automatically. Back up the database and retain the reports before starting. Execute Rails commands in the deployed Railway application, for example after connecting with `railway ssh` to the appropriate service and environment. Verify the target environment before running any command.
 
-```sh
-bundle exec rails legacy_orders:convert_to_drafts
-```
+1. Deploy the version containing the persistent lock, enable it with `bundle exec rails order_correction:enable`, and confirm `bundle exec rails order_correction:status` reports enabled. The lock persists across restarts and applies to all instances; webhooks remain enabled. Keep the lock active throughout inspection.
+2. Merge and deploy the completed Simplify Orders feature. Check the lock status again after deployment and ensure migrations have run.
+3. Run `bundle exec rails order_correction:backfill` without `APPLY`. This simulates each user's correction inside a rolled-back transaction. Save the output. `bundle exec rails order_correction:preview` provides an additional read-only inventory.
+4. Review skipped Orders, provider errors, locked baskets, ticket-only cases and product IDs. Investigate uncertain or active payments using the provider and existing reconciliation facilities; never assume an old payment failed. Review participant status totals and products requiring manual attention. Hostel types have no capacity limit in this application.
+5. When satisfied, run `APPLY=1 bundle exec rails order_correction:backfill` and save its output. Apply requires the lock, does not disable it, and can be repeated safely. Do not use the obsolete conversion task.
+6. Verify canceled Orders retain their original products and payments. Eligible single Orders with no payment history may instead be converted to draft with their original products. Review draft products and participant statuses, compare counts with the dry-run, and inspect any reported exceptions. Resolve historical cash payments only via the restricted Admin settlement workflow after checking the whole Order and any basket conflicts.
+7. Leave unresolved active payments untouched. Once they reach a definitive state, reconcile them and repeat the dry-run and apply steps for remaining eligible Orders. Review newly reported exceptions.
+8. Once verification is complete, run `bundle exec rails order_correction:disable` and verify the status. If the task fails or the rollout is interrupted, leave the lock enabled, retain output, investigate and repeat the dry-run; corrections are transactional per user, so previously completed users remain corrected. Do not restore an entire database backup over subsequent webhook updates without a separate recovery plan.
 
-This is a dry run. Save and review its per-user draft/source order IDs, skipped reasons, and totals. A line such as `User 10: convert Order 9 to draft; merge source Orders: none; legacy products: 1` means Order 9 would become the draft and no other Orders would be merged. When an existing basket is reused, the line says `reuse draft Order` and lists the source Orders whose Products would be moved. User IDs appear in the Admin Users overview (select All roles to include regular users). No data changes are made. To apply the reviewed conversion, using the same environment:
-
-```sh
-APPLY=1 bundle exec rails legacy_orders:convert_to_drafts
-```
-
-Run the dry run again afterward to review remaining skipped records. Repeated application does not reconvert drafts. Converted source orders without audit history are deleted only after their existing products are moved; the products and their items retain their IDs and stored prices. The order total is calculated from those products. Existing basket display and checkout repricing can update prices when a user visits or submits the basket.
+For local verification, use a test database explicitly, for example `RAILS_ENV=test bundle exec rails test test/services/historical_order_correction_runner_test.rb`. Never activate production maintenance mode or execute the correction merely as part of implementation or deployment.

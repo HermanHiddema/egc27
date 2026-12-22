@@ -12,12 +12,11 @@ class AdminParticipantNoticesTest < ApplicationSystemTestCase
 
   test "notice cell opens and closes without navigating and supports keyboard" do
     visit admin_participants_path(name: "Alice Smith")
-    cell = find("td[data-notice-cell]")
-    cell.find("summary").click
+    find("td[data-notice-cell] summary").click
     assert_selector "td[data-notice-cell] details[open]"
-    cell.find("[data-notice-cell-target=preview]").click
+    find("td[data-notice-cell] [data-notice-cell-target=preview]").click
     assert_no_selector "td[data-notice-cell] details[open]"
-    cell.find("summary").send_keys(:enter)
+    find("td[data-notice-cell] summary").send_keys(:enter)
     assert_selector "td[data-notice-cell] details[open]"
     assert_current_path admin_participants_path(name: "Alice Smith")
   end

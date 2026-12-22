@@ -50,6 +50,31 @@ class FriendBenefitsTest < ActiveSupport::TestCase
     assert_nil FriendBenefits.new(@participant).active_membership
   end
 
+  test "memberships in canceled orders do not block another purchase or confer benefits" do
+    order = @participant.user.draft_order!
+    FriendsPurchaseService.add_membership!(order: order, participant: @participant, tier: "silver", actor: @participant.user)
+    original = order.products.last.productable
+    payment = order.payments.create!(amount_cents: order.total_cents, description: "Historical attempt", status: "open")
+    order.update_columns(status: "canceled", cancelled_at: Time.current)
+    assert_equal "open", payment.reload.status
+    assert_nil FriendBenefits.new(@participant.reload).active_membership
+    assert_equal "Canceled", original.reload.purchase_status
+    assert_nil FriendMembership.new(participant: @participant, tier: "silver").purchase_error
+    replacement_order = @participant.user.draft_order!
+    FriendsPurchaseService.add_membership!(order: replacement_order, participant: @participant, tier: "silver", actor: @participant.user)
+    assert_equal "silver", replacement_order.products.sole.productable.tier
+  end
+
+  test "memberships on submitted orders with active payments still prevent competing purchases" do
+    order = @participant.user.draft_order!
+    FriendsPurchaseService.add_membership!(order: order, participant: @participant, tier: "silver", actor: @participant.user)
+    order.payments.create!(amount_cents: order.total_cents, description: "Historical attempt", status: "open")
+    order.update_column(:status, "submitted")
+
+    error = FriendMembership.new(participant: @participant, tier: "silver").purchase_error
+    assert_match "Friends payment in progress", error
+  end
+
   test "paid membership prices remain frozen" do
     membership, = purchase("white")
     product = membership.product
@@ -73,7 +98,7 @@ class FriendBenefitsTest < ActiveSupport::TestCase
     order = @participant.user.orders.create!(status: "draft")
     membership = FriendMembership.create!(participant: @participant, tier: tier, **preferences)
     order.products.create!(productable: membership)
-    order.submit!
+    order.update_column(:status, "submitted")
     payment = order.payments.create!(amount_cents: order.total_cents, description: membership.description, status: "paid")
     [membership, payment]
   end

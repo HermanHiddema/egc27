@@ -236,8 +236,8 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     assert order.reload.draft?
 
     patch submit_admin_order_path(order), params: { confirmed_total_cents: order.total_cents, confirmed_benefits_versions: { membership.id.to_s => "v1" } }
-    assert_redirected_to admin_order_path(order)
-    assert order.reload.submitted?
+    assert_redirected_to new_admin_order_payment_path(order)
+    assert order.reload.draft?
   end
 
   test "user can review each draft membership from a benefits change alert" do
@@ -332,7 +332,7 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     order = participant.user.draft_order!
     membership = FriendMembership.create!(participant: participant, tier: "bronze")
     order.products.create!(productable: membership)
-    order.submit!
+    order.update_column(:status, "submitted")
     original_amount = order.total_cents
     sign_in users(:admin)
     patch friend_membership_recognition_admin_participant_path(participant, membership_id: membership.id), params: {
@@ -359,7 +359,7 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     ENV["FRIENDS_ENABLED"] = "true"
     order = users(:one).draft_order!
     order.products.create!(productable: Donation.create!(participant: participants(:one)), price_cents: 2_000)
-    order.submit!
+    order.update_column(:status, "submitted")
     sign_in users(:admin)
 
     ENV.delete("FRIENDS_ENABLED")

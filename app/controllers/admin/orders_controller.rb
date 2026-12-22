@@ -14,7 +14,7 @@ class Admin::OrdersController < ApplicationController
     requested_statuses = params[:status].is_a?(Array) ? params[:status] : [params[:status]]
     @status_filters = requested_statuses.select { |status| STATUS_FILTERS.include?(status) }.uniq
 
-    orders = Order.submitted.includes(:payments).to_a
+    orders = Order.history.includes(:payments).to_a
     orders.select! { |order| @status_filters.include?(status_filter_key(order)) } if @status_filters.any?
     ActiveRecord::Associations::Preloader.new(records: orders, associations: [:user, :products]).call
     preload_order_display_associations(orders)
@@ -75,7 +75,7 @@ class Admin::OrdersController < ApplicationController
   end
 
   def edit
-    return redirect_to admin_order_path(@order), alert: "Only draft Orders can be edited." unless @order.editable?
+    return redirect_to admin_order_path(@order), alert: @order.edit_restriction_message unless @order.editable?
 
     old_total = @order.total_cents
     old_benefits_versions = FriendMembership.joins(:product).where(products: { order_id: @order.id }).pluck(:id, :benefits_version).to_h
@@ -91,7 +91,7 @@ class Admin::OrdersController < ApplicationController
   end
 
   def update
-    return redirect_to admin_order_path(@order), alert: "Only draft Orders can be edited." unless @order.editable?
+    return redirect_to admin_order_path(@order), alert: @order.edit_restriction_message unless @order.editable?
 
     @new_owner = User.find(order_params.fetch(:user_id))
     return redirect_to edit_admin_order_path(@order) if @new_owner.id == @order.user_id
@@ -139,7 +139,7 @@ class Admin::OrdersController < ApplicationController
   end
 
   def new_participant
-    return redirect_to admin_order_path(@order), alert: "Only draft Orders can be edited." unless @order.editable?
+    return redirect_to admin_order_path(@order), alert: @order.edit_restriction_message unless @order.editable?
 
     @admin_basket = true
     render "orders/new_participant"
@@ -148,7 +148,7 @@ class Admin::OrdersController < ApplicationController
   def add_participant
     participant = Participant.find(params.permit(:participant_id).require(:participant_id))
     @order.with_lock do
-      return redirect_to edit_admin_order_path(@order), alert: "Only draft Orders can be edited." unless @order.editable?
+      return redirect_to edit_admin_order_path(@order), alert: @order.edit_restriction_message unless @order.editable?
       if participant.user_id != @order.user_id && !@order.user.admin?
         raise ActiveRecord::RecordNotSaved, "All participant tickets must belong to the Order owner. Change the owner first."
       end
@@ -179,23 +179,21 @@ class Admin::OrdersController < ApplicationController
 
   def submit
     @order.with_lock do
-      raise ActiveRecord::RecordNotSaved, "Only draft Orders can be submitted." unless @order.editable?
+      raise ActiveRecord::RecordNotSaved, "Only editable draft Orders can be paid." unless @order.editable?
       OrderRepricingService.call(order: @order)
       versions = params[:confirmed_benefits_versions]
       confirmed_versions = versions.nil? ? {} : (versions.to_unsafe_h if versions.is_a?(ActionController::Parameters))
       if confirmed_versions != @order.membership_benefits_versions
         flash[:friends_benefits_changed] = "alert"
-        return redirect_to edit_admin_order_path(@order), alert: "Friends benefits changed. Review the updated package before submitting."
+        return redirect_to edit_admin_order_path(@order), alert: "Friends benefits changed. Review the updated package before payment."
       end
       if params[:confirmed_total_cents].to_s != @order.total_cents.to_s
-        return redirect_to edit_admin_order_path(@order), alert: "The Order total changed. Review the complete Order before submitting."
+        return redirect_to edit_admin_order_path(@order), alert: "The Order total changed. Review the complete Order before payment."
       end
-      @order.submit!
     end
-    redirect_to admin_order_path(@order), notice: "Order ##{@order.id} was submitted."
+    redirect_to new_admin_order_payment_path(@order)
   rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotSaved => e
-    message = e.is_a?(ActiveRecord::RecordInvalid) ? e.record.errors.full_messages.to_sentence : e.message
-    redirect_to admin_order_path(@order), alert: message
+    redirect_to admin_order_path(@order), alert: e.message
   end
 
   def remove_product

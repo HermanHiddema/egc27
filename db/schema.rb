@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_11_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_000002) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -137,6 +137,35 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_120000) do
     t.index ["participant_id"], name: "index_friend_memberships_on_participant_id"
   end
 
+  create_table "historical_order_correction_items", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.bigint "historical_order_correction_id", null: false
+    t.bigint "original_product_id", null: false
+    t.string "outcome", null: false
+    t.bigint "replacement_product_id"
+    t.datetime "updated_at", null: false
+    t.index ["historical_order_correction_id"], name: "index_correction_items_on_correction_id"
+    t.index ["original_product_id"], name: "index_historical_order_correction_items_on_original_product_id", unique: true
+    t.index ["replacement_product_id"], name: "idx_on_replacement_product_id_198a9808b6"
+  end
+
+  create_table "historical_order_correction_notices", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.datetime "dismissed_at"
+    t.boolean "ticket_only", default: false, null: false
+    t.datetime "updated_at", null: false
+    t.bigint "user_id", null: false
+    t.index ["user_id"], name: "index_historical_order_correction_notices_on_user_id", unique: true
+  end
+
+  create_table "historical_order_corrections", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.bigint "order_id", null: false
+    t.string "restoration_mode", null: false
+    t.datetime "updated_at", null: false
+    t.index ["order_id"], name: "index_historical_order_corrections_on_order_id", unique: true
+  end
+
   create_table "hostel_bookings", force: :cascade do |t|
     t.integer "amount_cents", null: false
     t.date "arrival_date", null: false
@@ -229,15 +258,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_120000) do
     t.datetime "updated_at", null: false
   end
 
+  create_table "order_correction_locks", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.boolean "enabled", default: false, null: false
+    t.datetime "updated_at", null: false
+    t.check_constraint "id = 1", name: "order_correction_lock_singleton"
+  end
+
   create_table "orders", force: :cascade do |t|
     t.datetime "cancelled_at"
     t.datetime "created_at", null: false
-    t.string "status", default: "submitted", null: false
+    t.string "status", default: "draft", null: false
     t.datetime "updated_at", null: false
     t.bigint "user_id", null: false
     t.index ["user_id"], name: "index_orders_on_user_id"
     t.index ["user_id"], name: "index_orders_one_draft_per_user", unique: true, where: "((status)::text = 'draft'::text)"
-    t.check_constraint "status::text = ANY (ARRAY['draft'::character varying, 'submitted'::character varying]::text[])", name: "orders_status_valid"
+    t.check_constraint "status::text <> 'canceled'::text OR cancelled_at IS NOT NULL", name: "canceled_orders_have_timestamp"
+    t.check_constraint "status::text = ANY (ARRAY['draft'::character varying, 'submitted'::character varying, 'canceled'::character varying]::text[])", name: "orders_status_valid"
   end
 
   create_table "pages", force: :cascade do |t|
@@ -279,6 +316,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_120000) do
     t.integer "rank"
     t.integer "rating"
     t.boolean "second_week", default: true
+    t.boolean "ticket_addition_deferred", default: false, null: false
     t.datetime "updated_at", null: false
     t.bigint "user_id", null: false
     t.uuid "uuid", default: -> { "gen_random_uuid()" }, null: false
@@ -303,9 +341,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_120000) do
     t.string "description", null: false
     t.string "mollie_payment_id"
     t.bigint "order_id", null: false
+    t.jsonb "order_snapshot"
     t.date "payment_date"
     t.string "payment_method"
     t.string "provider", default: "mollie", null: false
+    t.boolean "reconciliation_required", default: false, null: false
     t.string "reference"
     t.bigint "settlement_id"
     t.string "status", default: "open", null: false
@@ -430,6 +470,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_120000) do
   add_foreign_key "event_registrations", "participants"
   add_foreign_key "events", "users"
   add_foreign_key "friend_memberships", "participants"
+  add_foreign_key "historical_order_correction_items", "historical_order_corrections"
+  add_foreign_key "historical_order_correction_items", "products", column: "original_product_id"
+  add_foreign_key "historical_order_correction_items", "products", column: "replacement_product_id", on_delete: :nullify
+  add_foreign_key "historical_order_correction_notices", "users", on_delete: :cascade
+  add_foreign_key "historical_order_corrections", "orders"
   add_foreign_key "hostel_bookings", "users"
   add_foreign_key "menu_items", "menu_items", column: "parent_id"
   add_foreign_key "menu_items", "menus"

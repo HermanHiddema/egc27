@@ -65,10 +65,10 @@ class Admin::HostelBookingsControllerTest
 
   test "combined filters use effective payment status and order cancellation independently" do
     paid = users(:one).hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 26), single_rooms: 1)
-    paid.order.submit!
+    paid.order.update_column(:status, "submitted")
     paid.order.payments.create!(amount_cents: paid.amount_cents, description: paid.description, status: "paid")
     canceled = users(:two).hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 26), single_rooms: 1)
-    canceled.order.submit!
+    canceled.order.update_column(:status, "submitted")
     canceled.order.cancel!
     sign_in users(:admin)
 
@@ -110,7 +110,7 @@ class Admin::HostelBookingsControllerTest
     assert_select "dt", text: "Order status", count: 0
     assert_select "h3", text: "Participants in this order", count: 0
 
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     booking.order.cancel!
     get admin_hostel_booking_path(booking)
     assert_response :success

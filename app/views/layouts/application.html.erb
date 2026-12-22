@@ -153,6 +153,23 @@ DraGo's Summer Festival
         </div>
       <% end %>
 
+      <% correction_notice = current_user && HistoricalOrderCorrectionNotice.find_by(user_id: current_user.id, dismissed_at: nil) %>
+      <% if correction_notice %>
+        <div class="container-wide mt-4">
+          <div role="status" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
+            <p>
+              <% if correction_notice.ticket_only? %>
+                Your previous unpaid Orders have been reviewed. Eligible participant tickets have been restored to your shopping basket. Earlier unpaid hostel bookings or other products may need to be added again.
+              <% else %>
+                Your previous unpaid Orders have been reviewed. Eligible products have been restored to your shopping basket for review and payment.
+              <% end %>
+              <%= link_to "Review your shopping basket", order_path, class: "font-semibold underline" %>
+            </p>
+            <%= button_to "Dismiss", historical_order_correction_notice_path, method: :delete, class: "cursor-pointer underline" %>
+          </div>
+        </div>
+      <% end %>
+
       <% if outstanding.any? && (outstanding.map(&:id) - dismissed_outstanding_order_ids).any? %>
         <div class="container-wide mt-4">
           <div role="status" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
@@ -160,7 +177,7 @@ DraGo's Summer Festival
               <svg class="h-5 w-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v4m0 4h.01M10.3 3.9 2.9 17a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
               </svg>
-              <p>You have <%= pluralize(outstanding.size, "unpaid order") %>. <%= link_to "Review outstanding Orders", submitted_orders_path(outstanding: 1), class: "font-semibold underline" %></p>
+              <p>You have <%= pluralize(outstanding.size, "Order") %> with a payment underway. <%= link_to "Review Orders with payments underway", submitted_orders_path(outstanding: 1), class: "font-semibold underline" %></p>
             </div>
             <%= button_to "Dismiss", dismiss_outstanding_notification_path, method: :post, class: "cursor-pointer underline", aria: { label: "Dismiss outstanding Orders notification" } %>
           </div>

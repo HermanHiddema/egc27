@@ -1,7 +1,7 @@
 GEM
   remote: https://rubygems.org/
   specs:
-    action_text-trix (2.1.19)
+    action_text-trix (2.1.20)
       railties
     actioncable (8.1.4.1)
       actionpack (= 8.1.4.1)
@@ -407,7 +407,7 @@ GEM
     ruby-vips (2.3.0)
       ffi (~> 1.12)
       logger
-    rubyzip (3.7.1)
+    rubyzip (3.9.0)
     securerandom (0.4.1)
     selenium-webdriver (4.55.0)
       base64 (~> 0.2)
@@ -489,6 +489,7 @@ PLATFORMS
   x86_64-linux-musl
 
 DEPENDENCIES
+  action_text-trix (>= 2.1.20)
   alphabetical_schema
   annotaterb
   aws-sdk-s3
@@ -525,6 +526,7 @@ DEPENDENCIES
   reline (>= 0.8.0)
   rubocop-rails-omakase
   ruby-vips (>= 2.1)
+  rubyzip (>= 3.9.0)
   selenium-webdriver (>= 4.55.0)
   solid_cable
   solid_cache

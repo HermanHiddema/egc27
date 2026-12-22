@@ -1,6 +1,22 @@
 require "test_helper"
 
 class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
+  test "draft order list uses preloaded payments for delete actions" do
+    drafts = [users(:one), users(:two)].map { |user| user.orders.create!(status: "draft") }
+    sign_in users(:admin)
+    payment_queries = []
+    callback = ->(_name, _start, _finish, _id, payload) do
+      sql = payload[:sql].to_s
+      payment_queries << sql if sql.match?(/SELECT .* FROM "payments".*"payments"\."order_id"\s*=/i)
+    end
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { get admin_orders_path }
+
+    assert_response :success
+    drafts.each { |draft| assert_select "form[action=?]", discard_admin_order_path(draft) }
+    assert_empty payment_queries
+  end
+
   test "admin selection and addition allow refunded tickets but exclude valid tickets" do
     participant = participants(:two)
     draft = users(:two).orders.create!(status: "draft")
@@ -268,9 +284,9 @@ end
       user.hostel_bookings.create!(arrival_date: "2027-07-24", departure_date: "2027-07-25", single_rooms: 1)
     end
     mixed = user.orders.drafts.sole
-    mixed.submit!
+    mixed.update_column(:status, "submitted")
     hostel_only = users(:admin).hostel_bookings.create!(arrival_date: "2027-07-24", departure_date: "2027-07-25", single_rooms: 1).order
-    hostel_only.submit!
+    hostel_only.update_column(:status, "submitted")
     ticket_only = orders(:three)
 
     messages = {

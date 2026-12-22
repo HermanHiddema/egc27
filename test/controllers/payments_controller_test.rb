@@ -135,7 +135,7 @@ class PaymentsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match payment.participant.uuid, response.body
   end
 
-  test "success shows the payment for a valid token" do
+  test "success advises contacting the organizers for an unsuccessful historical order" do
     payment = payments(:open_payment)
     payment.update!(status: "failed", mollie_payment_id: nil)
 
@@ -143,7 +143,22 @@ class PaymentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_match "Payment Not Completed", response.body
-    assert_select "a[href='#{submitted_order_path(payment.order)}']", text: "Try again"
+    assert_match "Please contact the organizers before trying to pay for this historical Order again.", response.body
+    assert_select "a", text: "Try again", count: 0
+    assert_select "a[href='#{submitted_order_path(payment.order)}']", text: "Back to Order"
+  end
+
+  test "success offers to retry an unsuccessful draft order payment" do
+    payment = payments(:open_payment)
+    payment.order.update_column(:status, "draft")
+    payment.update!(status: "failed", mollie_payment_id: nil)
+
+    get success_payments_path(token: payment.return_token)
+
+    assert_response :success
+    assert_match "Payment Not Completed", response.body
+    assert_select "a[href='#{order_path}']", text: "Try again"
+    assert_no_match "historical Order", response.body
   end
 
   test "success treats authorized payments as pending" do
@@ -320,7 +335,7 @@ class PaymentsControllerTest < ActionDispatch::IntegrationTest
     payment.reload
     assert_equal "paid", payment.status
     assert payment.participant.reload.paid?
-    assert_equal "paid", payment.participant.status
+    assert_equal "canceled", payment.participant.status
   ensure
     Mollie::Payment.define_singleton_method(:get, &original)
   end
