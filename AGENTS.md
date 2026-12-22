@@ -243,3 +243,13 @@ When the user expresses a new coding/UI/process preference in chat:
 - Hide the homepage registration block’s dragon image on mobile while retaining the registration button and recently registered list.
 
 - On the mobile homepage, show notices, the registration button, one recent news item, recently registered participants, and sponsors in that order.
+
+- On Support the EGC, link the introductory donation to the donation form for signed-in Users and the Donations section for guests; link ‘See below’ to that section. Include the sponsoring contact for larger donations on the donation form.
+
+- Default public acknowledgement to checked on donation and Friends membership forms, while preserving the User's selection after validation errors.
+
+- Default the online and physical conference badge checkbox to checked on the Friends membership form, while preserving the User's selection after validation errors.
+
+- Label the Friends membership form badge preference ‘Display online and on my physical conference badge’.
+
+- Title the Friends section on the Sponsors page ‘Donors and Friend of DraGo’.

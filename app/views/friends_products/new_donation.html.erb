@@ -7,6 +7,7 @@
   <%= form_with url: (admin ? create_donation_admin_order_path(@order) : create_donation_order_path), scope: :donation, class: "bg-white rounded border p-6 space-y-5", data: { controller: "donation-amount", action: "submit->donation-amount#validate" }, html: { novalidate: true } do |form| %>
     <%= hidden_field_tag :from, "friends" if @return_to_friends %>
     <p>Donations support EGC 2027 without joining the Friends program. <%= link_to "Learn more about Donations (opens in a new tab)", friends_path(anchor: "donations"), target: "_blank", rel: "noopener noreferrer", class: "text-brand-blue-700 underline" %>.</p>
+    <p>To discuss larger donations, you are also very welcome to contact <%= mail_to "sponsoring@egc2027.nl", class: "text-brand-blue-700 underline" %>.</p>
     <div>
       <%= form.label :participant_id, "Participant *", class: "block font-semibold" %>
       <%= form.select :participant_id, @participants.map { |p| ["#{p.first_name} #{p.last_name}", p.uuid] }, { prompt: "Choose participant", selected: values.key?(:participant_id) ? values[:participant_id] : @default_participant_id }, required: true, class: "w-full border rounded p-2" %>

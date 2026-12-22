@@ -64,7 +64,7 @@
   </div>
 <% if @friends_and_donors.present? %>
   <section id="friends-and-donors" class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mt-8">
-    <h2 class="text-2xl font-semibold mb-4">Friends &amp; Donors</h2>
+    <h2 class="text-2xl font-semibold mb-4">Donors and Friend of DraGo</h2>
     <% unless FriendsProgram.enabled? %><p class="bg-yellow-100 p-3 mb-4">Admin preview: Friends is not yet public.</p><% end %>
     <p><%= safe_join(@friends_and_donors.map { |participant| "#{participant.first_name} #{participant.last_name}" }, ", ") %></p>
     <p class="mt-4"><%= link_to "Contribute", friends_path, class: "btn-primary" %></p>

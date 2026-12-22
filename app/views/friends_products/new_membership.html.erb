@@ -33,7 +33,7 @@
     </div>
     <div class="flex items-start gap-3">
       <%= render "friends_products/visibility_checkbox", form: form, attribute: :show_badge, checked: values[:show_badge] == "1" %>
-      <div><%= form.label :show_badge, "Show my online and physical conference badges", class: "font-semibold cursor-pointer" %><p class="text-sm text-neutral-700">Display my online badge beside my name on the EGC website, and use the Friends design for my physical conference badge.</p></div>
+      <div><%= form.label :show_badge, "Display online and on my physical conference badge", class: "font-semibold cursor-pointer" %><p class="text-sm text-neutral-700">Display my online badge beside my name on the EGC website, and use the Friends design for my physical conference badge.</p></div>
     </div>
     <div class="flex items-start gap-3">
       <%= render "friends_products/visibility_checkbox", form: form, attribute: :show_in_sponsor_list, checked: values[:show_in_sponsor_list] == "1" %>
