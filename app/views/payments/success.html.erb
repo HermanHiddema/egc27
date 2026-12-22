@@ -35,7 +35,11 @@
         <p class="text-red-700 mb-4">
           Your payment was not completed (<%= @payment.status.humanize.downcase %>).
         </p>
-        <%= link_to "Try again", (@payment.order.draft? ? order_path : submitted_order_path(@payment.order)), class: "btn-primary" %>
+        <% if @payment.order.draft? %>
+          <%= link_to "Try again", order_path, class: "btn-primary" %>
+        <% else %>
+          <p class="text-red-700">Please contact the organizers before trying to pay for this historical Order again.</p>
+        <% end %>
       </div>
     <% else %>
       <div class="bg-white border border-gray-200 rounded-lg p-8 shadow-sm mb-6">
