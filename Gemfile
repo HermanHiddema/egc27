@@ -70,7 +70,8 @@ gem "io-console", ">= 0.9.6", require: false
 gem "prism", ">= 2.3.0", require: false
 gem "rbs", ">= 4.3.0", require: false
 gem "reline", ">= 0.8.0", require: false
-gem "action_text-trix", "2.1.20", require: false
+gem "action_text-trix", ">=2.1.20", require: false
+gem "rubyzip", ">=3.9.0", require: false
 
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
