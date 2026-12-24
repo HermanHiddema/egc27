@@ -225,6 +225,7 @@ Rails.application.routes.draw do
   resources :sponsors, except: [:show]
 
   namespace :admin do
+    resources :donations, only: [:show]
     resources :friend_memberships, only: [:show]
     resources :users, only: [:show]
     resources :articles, only: [:index]

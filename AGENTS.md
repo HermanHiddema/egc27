@@ -233,3 +233,10 @@ When the user expresses a new coding/UI/process preference in chat:
 - Hide the homepage registration block’s dragon image on mobile while retaining the registration button and recently registered list.
 
 - On the mobile homepage, show notices, the registration button, one recent news item, recently registered participants, and sponsors in that order.
+
+- On Admin participant details, say visitors need no admission ticket; keep notice chevrons beside their summaries.
+- Keep Admin Order overview product summaries compact; show the selected owner’s full name and email on hover without visible match counts.
+- Link the payer on Admin Order details to the User, with the User ID on hover; identify and link underlying products in Order history when available.
+
+- On Admin Order details, place history below products and payment attempts; link donation and participant names separately, and link existing payments in history.
+- In Admin participant notices, point the disclosure arrow up while expanded and allow it to collapse the notices.

@@ -1,6 +1,82 @@
 require "test_helper"
 
 class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
+  test "order details link donations and place linked payment history last" do
+    sign_in users(:admin)
+    participant = participants(:one)
+    order = participant.user.orders.create!(status: "draft")
+    donation = Donation.create!(participant: participant)
+    product = order.products.create!(productable: donation, price_cents: 2_000)
+    original_friends_enabled = ENV["FRIENDS_ENABLED"]
+    begin
+      ENV["FRIENDS_ENABLED"] = "true"
+      order.submit!
+      payment = order.payments.create!(status: "failed", amount_cents: 2_000, description: "Test")
+    ensure
+      ENV["FRIENDS_ENABLED"] = original_friends_enabled
+    end
+    PaperTrail::Version.create!(item_type: "Payment", item_id: payment.id, event: "create", order_id: order.id)
+    PaperTrail::Version.create!(item_type: "Payment", item_id: 999999, event: "update", order_id: order.id)
+
+    get admin_order_path(order)
+    assert_response :success
+    assert_select "li#product-#{product.id}" do
+      assert_select "a[href=?]", admin_donation_path(donation), text: "Donation ##{donation.id}"
+      assert_select "a[href=?]", admin_participant_path(participant), text: "#{participant.first_name} #{participant.last_name}"
+    end
+    headings = css_select("section h2").map(&:text)
+    assert_operator headings.index("Products"), :<, headings.index("Payment attempts")
+    assert_operator headings.index("Payment attempts"), :<, headings.index("Order history")
+    assert_select "section", text: /Order history/ do
+      assert_select "a[href=?]", admin_payment_path(payment), text: "Payment ##{payment.id}"
+      assert_select "li", text: /Payment #999999 updated/
+      assert_select "a", text: "Payment #999999", count: 0
+    end
+
+    get admin_donation_path(donation)
+    assert_response :success
+    assert_select "h1", text: "Donation ##{donation.id}"
+    assert_select "a[href=?]", admin_order_path(order), text: "Back to Order"
+
+    sign_out users(:admin)
+    sign_in users(:two)
+    get admin_donation_path(donation)
+    assert_redirected_to root_path
+  end
+
+  test "order details link the payer and identify history products" do
+    sign_in users(:admin)
+    booking = users(:one).hostel_bookings.create!(arrival_date: "2027-07-24", departure_date: "2027-07-26", single_rooms: 1)
+    order = booking.order
+    product = booking.product
+    PaperTrail::Version.create!(item_type: "Product", item_id: product.id, event: "create", order_id: order.id,
+      object_changes: YAML.dump({ "productable_type" => [nil, "HostelBooking"], "productable_id" => [nil, booking.id] }))
+    PaperTrail::Version.create!(item_type: "Product", item_id: 999999, event: "destroy", order_id: order.id,
+      object: YAML.dump({ "id" => 999999, "order_id" => order.id, "productable_type" => "HostelBooking", "productable_id" => 999999, "price_cents" => 100 }))
+
+    get admin_order_path(order)
+    assert_response :success
+    assert_select "a[href=?][title=?]", admin_user_path(order.user), "User ID: #{order.user.id}", text: order.user.display_name
+    assert_select "section", text: /Order history/ do
+      assert_select "a[href=?]", admin_hostel_booking_path(booking), text: "HostelBooking ##{booking.id}"
+      assert_select "li", text: /HostelBooking #999999 removed/
+    end
+  end
+
+  test "order overview summarizes repeated products and owner selector exposes its full value" do
+    sign_in users(:admin)
+    user = users(:one)
+    2.times { user.hostel_bookings.create!(arrival_date: "2027-07-24", departure_date: "2027-07-25", single_rooms: 1) }
+    order = user.orders.drafts.sole
+    get edit_admin_order_path(order)
+    assert_select "button[data-remote-select-target='trigger'][title=?]", "#{user.display_name} (#{user.email})"
+    order.submit!
+    get admin_orders_path
+    assert_select "tr[data-clickable-row-url-value=?]", admin_order_path(order) do
+      assert_select "li.truncate", text: "2 hostel bookings"
+    end
+  end
+
   test "admin selection and addition allow refunded tickets but exclude valid tickets" do
     participant = participants(:two)
     draft = users(:two).orders.create!(status: "draft")

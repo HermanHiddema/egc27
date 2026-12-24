@@ -1,0 +1,11 @@
+<div class="container-wide py-8 max-w-3xl">
+  <%= link_to "Back to Order", admin_order_path(@product.order), class: "text-brand-blue-700 underline" %>
+  <h1 class="text-3xl font-bold mt-3 mb-5">Donation #<%= @donation.id %></h1>
+  <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm space-y-3">
+    <p><strong>Participant:</strong> <%= link_to "#{@donation.participant.first_name} #{@donation.participant.last_name}", admin_participant_path(@donation.participant), class: "text-brand-blue-700 underline" %></p>
+    <p><strong>Amount:</strong> <%= Settlement.format_cents(@product.price_cents) %></p>
+    <p><strong>Status:</strong> <%= @product.order.draft? ? "Basket item" : @donation.purchase_status %></p>
+    <p><strong>Order:</strong> <%= link_to "Order ##{@product.order.id}", admin_order_path(@product.order), class: "text-brand-blue-700 underline" %></p>
+    <p><strong>Include in Friends/sponsor list:</strong> <%= @donation.show_in_sponsor_list? ? "Yes" : "No" %></p>
+  </section>
+</div>
