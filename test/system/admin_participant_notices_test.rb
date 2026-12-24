@@ -21,7 +21,7 @@ class AdminParticipantNoticesTest < ApplicationSystemTestCase
     assert_current_path admin_participants_path(name: "Alice Smith")
   end
   test "notice arrow points up when open and can close the disclosure" do
-    visit admin_participants_path(name: "Erin Brown")
+    visit admin_participants_path(name: "Dave Pending")
     arrow = find("td[data-notice-cell] [data-notice-chevron]")
     assert_equal "none", page.evaluate_script("getComputedStyle(arguments[0]).rotate", arrow)
     arrow.click
