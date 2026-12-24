@@ -25,8 +25,12 @@ class Product < ApplicationRecord
   belongs_to :order, inverse_of: :products
   belongs_to :productable, polymorphic: true
 
+  around_save :with_order_lock
+  around_destroy :with_order_lock
   before_destroy :prevent_removal_from_submitted_order
   before_validation :set_initial_price, on: :create
+  before_create :check_order_editable
+  before_update :check_price_change_safe
 
   validates :productable_type, inclusion: { in: %w[ParticipantTicket HostelBooking Donation FriendMembership] }
   validate :order_must_be_editable, on: :create
@@ -42,7 +46,7 @@ class Product < ApplicationRecord
   end
 
   def reprice!(new_price_cents)
-    raise ActiveRecord::RecordNotSaved, "Closed Orders cannot be repriced" if order.closed?
+    raise ActiveRecord::RecordNotSaved, "This Order cannot be repriced" if order.closed? || order.payments.pending_or_open.exists?
     raise ActiveRecord::RecordNotSaved, "Donations cannot be repriced" if productable.is_a?(Donation)
 
     @repricing = true
@@ -59,6 +63,25 @@ class Product < ApplicationRecord
   end
 
   private
+
+  def with_order_lock
+    order.with_lock { yield }
+  end
+
+  def check_order_editable
+    return if order.editable?
+
+    errors.add(:order, "is not an editable draft")
+    throw :abort
+  end
+
+  def check_price_change_safe
+    return unless will_save_change_to_price_cents?
+    return unless order.closed? || order.payments.pending_or_open.exists? || order.payments.where(reconciliation_required: true).exists?
+
+    errors.add(:order, "cannot be repriced while payment is active or requires reconciliation")
+    throw :abort
+  end
 
   def set_initial_price
     return if price_cents.present? || productable.blank?

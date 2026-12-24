@@ -19,14 +19,14 @@ class ParticipantsControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='country'] option[value='BE']", count: 0
   end
 
-  test "participants index shows paid participants whose payment was charged back" do
+  test "participants index excludes participants whose payment was fully charged back" do
     participants(:two).payments.update_all(status: "paid", amount_charged_back_cents: 5_000)
 
     get participants_path
 
     assert_response :success
     assert_match "Alice Smith", response.body
-    assert_match "Bob Jones", response.body
+    assert_no_match "Bob Jones", response.body
   end
 
   test "participants index excludes participants whose payment was fully refunded" do
@@ -37,6 +37,26 @@ class ParticipantsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_match "Alice Smith", response.body
     assert_no_match "Bob Jones", response.body
+  end
+
+  test "public list includes provisional tickets and removes them when the ticket is removed" do
+    order = orders(:three)
+    order.update_column(:status, "draft")
+    participant = participants(:three)
+    get participants_path
+    assert_match "Carol Smith", response.body
+    initial_count = css_select("tbody tr").size
+    assert_select "p", text: /#{initial_count} results/
+
+    order.remove_basket_product!(participant.draft_ticket.product.id)
+    get participants_path
+    assert_no_match "Carol Smith", response.body
+    assert_select "p", text: /#{initial_count - 1} results/
+
+    order.add_participant_ticket!(participant.reload)
+    get participants_path
+    assert_match "Carol Smith", response.body
+    assert_select "p", text: /#{initial_count} results/
   end
 
   test "mine requires authentication" do
@@ -298,6 +318,7 @@ class ParticipantsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "participants index supports country filter and shows filtered results with flags" do
+    orders(:three).update_column(:status, "draft")
     get participants_path, params: { country: "NL" }
 
     assert_response :success
@@ -309,6 +330,7 @@ class ParticipantsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "participants index sorts by rank using rank integer values" do
+    orders(:three).update_column(:status, "draft")
     get participants_path, params: { sort: "rank", direction: "desc" }
 
     assert_response :success
@@ -320,6 +342,7 @@ class ParticipantsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "participants index defaults to rank descending then rating descending" do
+    orders(:three).update_column(:status, "draft")
     get participants_path
 
     assert_response :success
@@ -333,6 +356,7 @@ class ParticipantsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "participants index keeps participants without a rating last regardless of direction" do
+    orders(:three).update_column(:status, "draft")
     get participants_path, params: { sort: "rating", direction: "desc" }
 
     assert_response :success
@@ -351,6 +375,7 @@ class ParticipantsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "participants index renders an empty cell for a missing rating" do
+    orders(:three).update_column(:status, "draft")
     get participants_path
 
     assert_response :success

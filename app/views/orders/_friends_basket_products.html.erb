@@ -14,9 +14,9 @@
                 <div class="min-w-0 break-words"><p class="font-semibold"><%= item.participant.first_name %> <%= item.participant.last_name %> · <% if kind == "membership" %><%= link_to "#{item.tier.capitalize} Friends membership", (admin ? admin_friend_membership_path(item) : friend_membership_path(item)), class: "text-brand-blue-700 underline" %><% else %>Donation<% end %></p>
                   <p class="text-sm text-neutral-600">Sponsor list: <%= item.show_in_sponsor_list? ? "Yes" : "No" %><% if kind == "membership" %> · Online and physical conference badges: <%= item.show_badge? ? "Yes" : "No" %><% if admin %> · Benefits <%= item.benefits_version %><% end %><% if (active = FriendBenefits.new(item.participant).active_membership) %> · Current paid tier: <%= active.tier.capitalize %><% end %><% end %></p></div>
                 <div class="ml-auto flex items-center gap-4">
-                  <%= button_to (admin ? remove_product_admin_order_path(order, product_id: product.id) : remove_product_order_path(product_id: product.id)), method: :delete, class: "rounded p-2 text-red-700 hover:bg-red-50", aria: { label: "Remove #{kind} for #{item.participant.first_name} #{item.participant.last_name}" }, title: "Remove #{kind}", form: { data: { turbo_confirm: "Remove this #{kind} from the basket?" } } do %>
+                  <% unless locked %><%= button_to (admin ? remove_product_admin_order_path(order, product_id: product.id) : remove_product_order_path(product_id: product.id)), method: :delete, class: "rounded p-2 text-red-700 hover:bg-red-50", aria: { label: "Remove #{kind} for #{item.participant.first_name} #{item.participant.last_name}" }, title: "Remove #{kind}", form: { data: { turbo_confirm: "Remove this #{kind} from the basket?" } } do %>
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 7.5h15m-13.5 0 .75 12h10.5l.75-12M9 7.5V4.875A1.875 1.875 0 0 1 10.875 3h2.25A1.875 1.875 0 0 1 15 4.875V7.5m-6 3v5.25m6-5.25v5.25" /></svg>
-                  <% end %>
+                  <% end %><% end %>
                   <span class="whitespace-nowrap text-lg font-bold text-brand-blue-900"><%= Settlement.format_cents(product.price_cents) %></span>
                 </div>
               </li>

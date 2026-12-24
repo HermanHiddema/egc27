@@ -31,6 +31,18 @@ class EgdSyncJobTest < ActiveSupport::TestCase
     assert_includes lookup.queries, participant.egd_pin
   end
 
+  test "does not modify registrations while the Order correction lock is enabled" do
+    OrderCorrectionLock.set!(true)
+    participant = participants(:one)
+    lookup = FakeLookup.new(participant.egd_pin => { egd_pin: participant.egd_pin, playing_strength: 32, rating: 2255 })
+    original_rank = participant.rank
+
+    with_stubbed_lookup(lookup) { EgdSyncJob.perform_now }
+
+    assert_empty lookup.queries
+    assert_equal original_rank, participant.reload.rank
+  end
+
   test "skips participants without an egd pin" do
     without_pin = participants(:two)
     assert_nil without_pin.egd_pin

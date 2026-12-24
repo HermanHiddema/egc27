@@ -54,7 +54,7 @@ class RegistrationNotices
   def build_group(user_id)
     participant_notices = Array(@groups[user_id]).flat_map do |participant|
       items = []
-      if participant.player? && participant.status != "canceled" && !participant.valid_admission?
+      if participant.player? && participant.status != "canceled" && !participant.valid_admission? && participant.participant_tickets.none?(&:provisional?)
         items << { kind: :warning, category: :missing_admission, participant: participant, text: "No valid admission ticket." }
       end
       if participant.status.in?(%w[email_confirmed paid]) && !participant.user&.confirmed?

@@ -13,7 +13,7 @@ class OrdersController < ApplicationController
 
     @requires_confirmation = ticket_products? && !current_user.confirmed?
     old_benefits_versions = draft_benefits_versions
-    OrderRepricingService.call(order: @order, date: Date.current) if @order.persisted? && !@requires_confirmation
+    OrderRepricingService.call(order: @order, date: Date.current) if @order.persisted? && !@requires_confirmation && !@order_correction_locked
     if old_benefits_versions != draft_benefits_versions && flash[:friends_benefits_changed] != "alert"
       flash.now[:notice] = "Friends benefits changed. Please review the updated package before checkout."
       flash.now[:friends_benefits_changed] = "notice"
@@ -35,24 +35,12 @@ class OrdersController < ApplicationController
   end
 
   def index
-    orders = current_user.orders.submitted
-    orders = orders.where(cancelled_at: nil).where.not(id: Payment.completed.select(:order_id)) if params[:outstanding] == "1"
+    orders = current_user.orders.history
+    orders = orders.where(id: outstanding_orders.map(&:id)) if params[:outstanding] == "1"
     @orders = orders.includes(:payments, products: :productable).order(created_at: :desc, id: :desc).to_a
     preload_order_display_associations(@orders)
-    @display_totals = @orders.to_h do |order|
-      total = if order.payment_action.in?([:pay, :retry])
-        OrderRepricingService.preview_total_cents(order:, date: Date.current)
-      else
-        order.display_total_cents
-      end
-      [order.id, total]
-    end
-    @orders_with_changed_totals = @orders.filter_map do |order|
-      next unless order.payment_action.in?([:pay, :retry])
-
-      last_payment = order.payments.max_by { |payment| [payment.created_at, payment.id] }
-      order.id if last_payment && last_payment.amount_cents != @display_totals[order.id]
-    end
+    @display_totals = @orders.to_h { |order| [order.id, order.display_total_cents] }
+    @orders_with_changed_totals = []
     @show_simulation_controls = mollie_simulation_enabled?
   end
 
@@ -72,7 +60,7 @@ class OrdersController < ApplicationController
   end
 
   def show_submitted
-    @total_changed_since_last_payment_attempt = reprice_orders_for_display([@order]).include?(@order.id)
+    @total_changed_since_last_payment_attempt = false
     @products = @order.products_for_display
     @latest_payment = @order.payments.order(created_at: :desc, id: :desc).first
     @payments = @order.payments.order(created_at: :desc, id: :desc)
@@ -156,6 +144,8 @@ class OrdersController < ApplicationController
 
     old_total = params[:confirmed_total_cents].to_i
     @order.with_lock do
+      return start_checkout if active_payment?
+      @order.prepare_for_payment!
       OrderRepricingService.call(order: @order, date: Date.current)
       if confirmed_benefits_versions != @order.membership_benefits_versions
         flash[:friends_benefits_changed] = "alert"
@@ -164,7 +154,6 @@ class OrdersController < ApplicationController
       if old_total != @order.total_cents
         return redirect_to order_path, alert: "Prices changed. Please review the updated total and confirm checkout again."
       end
-      @order.submit! if @order.draft?
       create_payment_for_order! unless @order.payments.pending_or_open.exists?
     end
     return simulate_order_payment! if simulate_mollie_payment?
@@ -175,7 +164,9 @@ class OrdersController < ApplicationController
     redirect_to destination, alert: e.record.errors.full_messages.to_sentence
   rescue Mollie::Exception => e
     discard_unstarted_payment
-    redirect_to submitted_order_path(@order), alert: "Payment could not be started: #{e.message}"
+    redirect_to order_path, alert: "Payment could not be confirmed. Your basket is locked while the payment is checked; please contact the organizers."
+  rescue ActiveRecord::RecordNotSaved => e
+    redirect_to order_path, alert: e.message
   end
 
   def pay_submitted
@@ -188,15 +179,10 @@ class OrdersController < ApplicationController
         redirect_to submitted_order_path(@order), notice: "This Order is closed."
       elsif action == :pending
         redirect_to submitted_order_path(@order), notice: "Your payment is already being processed."
+      elsif action != :resume
+        redirect_to submitted_order_path(@order), alert: "This historical Order cannot start another payment. Please contact the organizers."
       else
-        OrderRepricingService.call(order: @order, date: Date.current) unless action == :resume
-        if action != :resume && (params[:confirmed_total_cents].blank? || params[:confirmed_total_cents].to_i != @order.total_cents)
-          redirect_to submitted_order_path(@order), alert: "The Order total has changed. Please review the updated total before paying."
-        elsif simulate_mollie_payment? && action != :resume
-          simulate_order_payment!
-        else
-          start_checkout
-        end
+        start_checkout
       end
     end
   rescue ActiveRecord::RecordInvalid => e
@@ -209,6 +195,7 @@ class OrdersController < ApplicationController
   private
 
   def prepare_friends_prompt
+    return if @order.persisted? && !@order.editable?
     return if request.headers["Purpose"] == "prefetch" || request.headers["X-Sec-Purpose"].to_s.include?("prefetch") || request.headers["Sec-Purpose"].to_s.include?("prefetch")
 
     suppressed_for_user = session.delete(:friends_prompt_suppressed_for_user_id)
@@ -284,7 +271,7 @@ class OrdersController < ApplicationController
       end
 
       if @order.payment_action == :pending
-        next redirect_to submitted_order_path(@order), notice: "Your payment is already being processed."
+        next redirect_to(@order.draft? ? order_path : submitted_order_path(@order), notice: "Your payment is already being processed.")
       end
 
       payment = @order.payments.pending_or_open.order(created_at: :desc, id: :desc).first
@@ -292,6 +279,7 @@ class OrdersController < ApplicationController
         OrderRepricingService.call(order: @order, date: Date.current)
         payment = Payment.create!(order: @order, amount_cents: @order.total_cents,
           description: order_description, status: "open")
+        @created_payment_attempt = payment
       end
 
       @checkout_payment = payment
@@ -308,25 +296,37 @@ class OrdersController < ApplicationController
           else
             "Your previous payment is no longer open. Please review the Order total before trying again."
           end
-          next redirect_to submitted_order_path(@order), notice: message
+          next redirect_to(@order.draft? ? order_path : submitted_order_path(@order), notice: message)
+        end
+
+        unless @created_payment_attempt&.id == payment.id
+          next redirect_to(order_path, alert: "The payment could not be confirmed. Please contact the organizers before trying again.")
         end
 
         checkout_url = payment.start_mollie_checkout!(
           redirect_url: success_payments_url(token: payment.return_token),
           webhook_url: webhook_payments_url
         )
+        if checkout_url.blank?
+          next redirect_to(order_path, alert: "The checkout link is unavailable. Your basket remains locked while the payment is checked; please contact the organizers.")
+        end
       end
       redirect_to checkout_url, allow_other_host: true
+    rescue Mollie::Exception
+      destination = @order.draft? ? order_path : submitted_order_path(@order)
+      redirect_to destination, alert: "Payment could not be confirmed. Your basket is locked while the payment is checked; please contact the organizers."
     end
   end
 
   def discard_unstarted_payment
-    return unless @checkout_payment&.persisted? && @checkout_payment.mollie_payment_id.blank?
-
-    @checkout_payment.destroy!
+    # A provider timeout can occur after Mollie accepted the request. Keep the
+    # attempt locked for reconciliation instead of risking a second checkout.
   end
 
   def set_basket_order
+    unless @order_correction_locked || request.headers["Purpose"] == "prefetch" || request.headers["X-Sec-Purpose"].to_s.include?("prefetch") || request.headers["Sec-Purpose"].to_s.include?("prefetch")
+      DeferredParticipantTickets.call(current_user)
+    end
     @order = current_user.orders.drafts.first || current_user.orders.build(status: "draft")
   end
 
@@ -335,30 +335,11 @@ class OrdersController < ApplicationController
   end
 
   def set_submitted_order
-    @order = current_user.orders.submitted.find(params[:id])
+    @order = current_user.orders.history.find(params[:id])
   end
 
   def active_payment?
     @order.payments.pending_or_open.exists?
-  end
-
-  def reprice_orders_for_display(orders)
-    last_payment_amounts = {}
-    orders.each do |order|
-      payments = order.payments.to_a
-      next if order.cancelled? || payments.any?(&:paid?) ||
-        payments.any? { |payment| payment.status.in?(%w[open pending authorized]) }
-
-      last_payment = payments.max_by { |payment| [payment.created_at, payment.id] }
-
-      OrderRepricingService.call(order:, date: Date.current)
-      order.association(:products).reset
-      order.association(:payments).reset
-      last_payment_amounts[order.id] = last_payment.amount_cents if last_payment
-    end
-
-    preload_order_display_associations(orders)
-    orders.filter_map { |order| order.id if last_payment_amounts[order.id] && last_payment_amounts[order.id] != order.display_total_cents }
   end
 
   def preload_order_display_associations(orders)
@@ -375,7 +356,7 @@ class OrdersController < ApplicationController
   def create_payment_for_order!
     return if @order.closed? || active_payment?
 
-    Payment.create!(order: @order, amount_cents: @order.total_cents, description: order_description, status: "open")
+    @created_payment_attempt = Payment.create!(order: @order, amount_cents: @order.total_cents, description: order_description, status: "open")
   end
 
   def order_description

@@ -1,5 +1,10 @@
 <%= form_with model: payment, url: url, method: method, html: { autocomplete: "off" } do |form| %>
   <%= hidden_field_tag :confirmed_total_cents, @order.total_cents if @order %>
+  <% if @order&.draft? %>
+    <% @order.membership_benefits_versions.each do |id, version| %>
+      <%= hidden_field_tag "confirmed_benefits_versions[#{id}]", version %>
+    <% end %>
+  <% end %>
   <% if payment.errors.any? %>
     <div class="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
       <h2 class="text-red-800 font-semibold mb-2">There were errors with this submission:</h2>
@@ -15,7 +20,7 @@
     <div>
       <% if local_assigns[:fixed_order_amount] %>
         <span class="block text-sm font-medium text-gray-700 mb-2">Full Order amount</span>
-        <p class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-2 text-gray-900"><%= Settlement.format_cents(@order.total_cents) %></p>
+        <p class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-2 text-gray-900"><%= Settlement.format_cents(payment.amount_cents || @order&.total_cents || 0) %></p>
       <% else %>
         <%= form.label :amount_eur, "Full Order amount (EUR) *", class: "block text-sm font-medium text-gray-700 mb-2" %>
         <%= form.text_field :amount_eur, value: amount_eur_input.presence || format("%.2f", payment.amount_cents.to_i / 100.0), inputmode: "decimal", class: "w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-brand-blue-600 focus:border-brand-blue-600" %>

@@ -108,7 +108,7 @@ class Admin::SettlementsControllerTest < ActionDispatch::IntegrationTest
       departure_date: Date.new(2027, 7, 26),
       double_rooms: 1
     )
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     payment = Payment.build_for_hostel_booking(booking).tap do |hostel_payment|
       hostel_payment.status = "paid"
       hostel_payment.settlement = settlements(:paid_out)
@@ -134,7 +134,7 @@ class Admin::SettlementsControllerTest < ActionDispatch::IntegrationTest
     original_friends_enabled = ENV["FRIENDS_ENABLED"]
     begin
       ENV["FRIENDS_ENABLED"] = "true"
-      order.submit!
+      order.update_column(:status, "submitted")
       payment = Payment.create!(order: order, settlement: settlement, status: "failed", amount_cents: order.total_cents, description: "Friends products")
       settlement.refunds.create!(mollie_refund_id: "re_friends", payment: payment)
       settlement.chargebacks.create!(mollie_chargeback_id: "chb_friends", payment: payment)

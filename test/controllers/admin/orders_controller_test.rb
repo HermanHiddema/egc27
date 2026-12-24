@@ -64,7 +64,6 @@ class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
     original_friends_enabled = ENV["FRIENDS_ENABLED"]
     begin
       ENV["FRIENDS_ENABLED"] = "true"
-      order.submit!
       payment = order.payments.create!(status: "failed", amount_cents: 2_000, description: "Test")
     ensure
       ENV["FRIENDS_ENABLED"] = original_friends_enabled
@@ -124,11 +123,28 @@ class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
     order = user.orders.drafts.sole
     get edit_admin_order_path(order)
     assert_select "button[data-remote-select-target='trigger'][title=?]", "#{user.display_name} (#{user.email})"
-    order.submit!
+    order.payments.create!(status: "paid", provider: "manual", payment_method: "cash", payment_date: Date.current,
+      amount_cents: order.total_cents, description: "Hostel bookings")
     get admin_orders_path
     assert_select "tr[data-clickable-row-url-value=?]", admin_order_path(order) do
       assert_select "li.truncate", text: "2 hostel bookings"
     end
+  end
+
+  test "draft order list uses preloaded payments for delete actions" do
+    drafts = [users(:one), users(:two)].map { |user| user.orders.create!(status: "draft") }
+    sign_in users(:admin)
+    payment_queries = []
+    callback = ->(_name, _start, _finish, _id, payload) do
+      sql = payload[:sql].to_s
+      payment_queries << sql if sql.match?(/SELECT .* FROM "payments".*"payments"\."order_id"\s*=/i)
+    end
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { get admin_orders_path }
+
+    assert_response :success
+    drafts.each { |draft| assert_select "form[action=?]", discard_admin_order_path(draft) }
+    assert_empty payment_queries
   end
 
   test "admin selection and addition allow refunded tickets but exclude valid tickets" do
@@ -398,9 +414,9 @@ end
       user.hostel_bookings.create!(arrival_date: "2027-07-24", departure_date: "2027-07-25", single_rooms: 1)
     end
     mixed = user.orders.drafts.sole
-    mixed.submit!
+    mixed.update_column(:status, "submitted")
     hostel_only = users(:admin).hostel_bookings.create!(arrival_date: "2027-07-24", departure_date: "2027-07-25", single_rooms: 1).order
-    hostel_only.submit!
+    hostel_only.update_column(:status, "submitted")
     ticket_only = orders(:three)
 
     messages = {

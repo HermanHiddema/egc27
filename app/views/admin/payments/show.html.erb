@@ -44,11 +44,27 @@
       <h2 class="text-xl font-semibold mb-4">Order and payer</h2>
       <dl class="space-y-4 text-sm">
         <div><dt class="font-semibold text-neutral-700">Order</dt><dd><%= link_to "Order ##{@order.id}", admin_order_path(@order), class: "text-brand-blue-700 underline" %></dd></div>
-        <div><dt class="font-semibold text-neutral-700">Order total</dt><dd class="text-neutral-900"><%= Settlement.format_cents(@order.total_cents) %></dd></div>
         <div><dt class="font-semibold text-neutral-700">Payer</dt><dd class="text-neutral-900"><%= link_to @order.user.display_name, admin_user_path(@order.user), class: "text-brand-blue-700 underline" %><br><span class="text-neutral-500"><%= @order.user.email %></span></dd></div>
       </dl>
     </section>
   </div>
+
+  <% if @payment.reconciliation_required? %>
+    <p class="mt-6 rounded bg-red-50 p-4 font-semibold text-red-800">This payment needs reconciliation. Verify its status with Mollie and review the saved products before taking action.</p>
+  <% end %>
+  <% if @payment.order_snapshot.present? %>
+    <details class="mt-6 rounded-lg border border-gray-200 bg-white p-6">
+      <summary class="cursor-pointer text-lg font-semibold">Products at the time of this payment</summary>
+      <ul class="mt-4 divide-y divide-gray-100 text-sm">
+        <% @payment.order_snapshot.fetch("products").each do |product| %>
+          <li class="py-3">
+            <div class="flex justify-between gap-4"><span><%= product.fetch("type").underscore.humanize %> #<%= product.fetch("item_id") %></span><strong><%= Settlement.format_cents(product.fetch("price_cents")) %></strong></div>
+            <dl class="mt-2 text-neutral-600"><% product.fetch("details").each do |name, value| %><div><dt class="inline font-medium"><%= name.humanize %>:</dt> <dd class="inline"><%= value.is_a?(Hash) ? value.map { |key, entry| "#{key.humanize}: #{entry}" }.join(", ") : value %></dd></div><% end %></dl>
+          </li>
+        <% end %>
+      </ul>
+    </details>
+  <% end %>
 
   <% if Rails.env.development? && @payment.provider == "mollie" %>
     <section class="bg-brand-yellow-50 border border-brand-yellow-300 rounded-lg p-6 mt-6">

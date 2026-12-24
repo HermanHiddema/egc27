@@ -20,6 +20,28 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "recognition defaults to checked and preserves unchecked choices after errors" do
+    ENV["FRIENDS_ENABLED"] = "true"
+    sign_in users(:one)
+
+    [[new_donation_order_path, "donation"], [new_membership_order_path, "friend_membership"]].each do |path, scope|
+      get path
+      assert_response :success
+      assert_select "input[type=checkbox][name='#{scope}[show_in_sponsor_list]'][checked]"
+    end
+
+    assert_select "input[type=checkbox][name='friend_membership[show_badge]'][checked]"
+
+    post create_donation_order_path, params: { donation: { participant_id: "", amount_option: "", show_in_sponsor_list: "0" } }
+    assert_response :unprocessable_entity
+    assert_select "input[type=checkbox][name='donation[show_in_sponsor_list]'][checked]", count: 0
+
+    post create_membership_order_path, params: { friend_membership: { participant_id: "", tier: "", show_badge: "0", show_in_sponsor_list: "0" } }
+    assert_response :unprocessable_entity
+    assert_select "input[type=checkbox][name='friend_membership[show_in_sponsor_list]'][checked]", count: 0
+    assert_select "input[type=checkbox][name='friend_membership[show_badge]'][checked]", count: 0
+  end
+
   test "membership form defaults to Bronze and preserves explicitly selected tiers" do
     ENV["FRIENDS_ENABLED"] = "true"
     sign_in users(:one)
@@ -236,8 +258,8 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     assert order.reload.draft?
 
     patch submit_admin_order_path(order), params: { confirmed_total_cents: order.total_cents, confirmed_benefits_versions: { membership.id.to_s => "v1" } }
-    assert_redirected_to admin_order_path(order)
-    assert order.reload.submitted?
+    assert_redirected_to new_admin_order_payment_path(order)
+    assert order.reload.draft?
   end
 
   test "user can review each draft membership from a benefits change alert" do
@@ -332,7 +354,7 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     order = participant.user.draft_order!
     membership = FriendMembership.create!(participant: participant, tier: "bronze")
     order.products.create!(productable: membership)
-    order.submit!
+    order.update_column(:status, "submitted")
     original_amount = order.total_cents
     sign_in users(:admin)
     patch friend_membership_recognition_admin_participant_path(participant, membership_id: membership.id), params: {
@@ -359,7 +381,7 @@ class FriendsProductsControllerTest < ActionDispatch::IntegrationTest
     ENV["FRIENDS_ENABLED"] = "true"
     order = users(:one).draft_order!
     order.products.create!(productable: Donation.create!(participant: participants(:one)), price_cents: 2_000)
-    order.submit!
+    order.update_column(:status, "submitted")
     sign_in users(:admin)
 
     ENV.delete("FRIENDS_ENABLED")

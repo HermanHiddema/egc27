@@ -1,0 +1,26 @@
+<div class="container-wide py-12"><div class="max-w-3xl mx-auto">
+  <h1 class="text-3xl font-bold mb-6">Settle historical Order #<%= @order.id %></h1>
+  <p class="mb-4">Record a full manual payment for the original Order. <%= link_to "Review the original Order and payment attempts", admin_order_path(@order), class: "text-brand-blue-700 underline" %>.</p>
+  <section class="rounded border bg-white p-5 mb-6">
+    <h2 class="text-xl font-semibold">Original products</h2>
+    <ul class="divide-y"><% @order.products_for_display.each do |product| %><li class="py-2 flex justify-between gap-4"><span><%= admin_order_product_label(product) %></span><strong><%= Settlement.format_cents(product.price_cents) %></strong></li><% end %></ul>
+    <p class="mt-4 text-right font-bold">Full total: <%= Settlement.format_cents(@order.total_cents) %></p>
+  </section>
+  <section class="rounded border bg-white p-5">
+    <h2 class="text-xl font-semibold mb-3">Basket products to remove</h2>
+    <% if @conflicts.any? %>
+      <p class="mb-3">These products duplicate the original Order and will be removed only if you confirm below.</p>
+      <ul class="list-disc pl-6"><% @conflicts.each do |product| %><li>Product #<%= product.id %>: <%= admin_order_product_label(product) %></li><% end %></ul>
+    <% else %><p>No conflicting basket products were found.</p><% end %>
+    <%= form_with model: @payment, url: admin_order_historical_order_settlement_path(@order), method: :post, class: "mt-6 space-y-4" do |form| %>
+      <%= hidden_field_tag :confirmed_total_cents, @order.total_cents %>
+      <% @conflicts.each do |product| %><%= hidden_field_tag "conflicting_product_ids[]", product.id %><% end %>
+      <div><%= form.label :payment_method, "Payment method *", class: "block font-semibold" %><%= form.select :payment_method, options_for_select(Payment::MANUAL_PAYMENT_METHODS.map { |method| [Payment.payment_method_label(method), method] }, @payment.payment_method), {}, class: "w-full border rounded px-3 py-2" %></div>
+      <div><%= form.label :payment_date, "Payment date *", class: "block font-semibold" %><%= render "shared/european_date_field", form: form, field: :payment_date %></div>
+      <div><%= form.label :description, "Description *", class: "block font-semibold" %><%= form.text_field :description, class: "w-full border rounded px-3 py-2" %></div>
+      <div><%= form.label :reference, "Reason or reference *", class: "block font-semibold" %><%= form.text_field :reference, required: true, class: "w-full border rounded px-3 py-2" %></div>
+      <label class="flex items-start gap-2"><%= check_box_tag :confirmed, "1", false, required: true %> I confirm this payment covers the complete original Order and authorize removal of the listed basket products.</label>
+      <div class="flex gap-4"><%= form.submit "Record payment and restore Order", class: "btn-primary" %><%= link_to "Cancel", admin_order_path(@order), class: "self-center underline" %></div>
+    <% end %>
+  </section>
+</div></div>

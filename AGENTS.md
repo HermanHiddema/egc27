@@ -56,6 +56,11 @@ When the user expresses a new coding/UI/process preference in chat:
 4. If a new preference conflicts with an existing one, replace the old rule and note the new default.
 
 ## Current User Preferences Captured
+- Keep new Orders in draft until a full Payment succeeds; lock baskets during active payments and preserve unsuccessful attempts and their product snapshots.
+- Allow participant registration and Visitor-to-Player conversion during an active basket payment; defer automatic tickets until the basket can be edited.
+- In the locked User basket, explain that a saved participant can be paid for after the current Order payment completes.
+- In a locked User basket, link to Mollie's payment-status explanation and offer the Mollie checkout when the payment is open.
+- Explain when an Admin cannot edit a draft because payment is underway; explain missing checkout links in development without assuming an uncertain real payment was simulated.
 - Show clear unknown-email feedback on the forgot-password form; account enumeration is accepted for this flow.
 - Keep participant date UX aligned with European day-before-month expectations.
 - Keep portrait payment price tables compact enough for Euro amounts; show only the pass type in the participant payment summary, right-aligned.
@@ -88,6 +93,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - On the portrait My registrations page, use a compact plus button beside the title for registering another participant.
 - In hostel bookings, show `Beds` (not `Guests`) in totals; in price calculation lines use the short labels `mixed dorm bed` / `female dorm bed` (full labels elsewhere) and keep each line on one row.
 - In hostel booking forms, provide large, accessible increment and decrement buttons for room, bed, and breakfast quantities.
+- Treat hostel accommodation as available for all room and bed types; the application does not enforce capacity limits.
 - Reprice hostel booking Products using the current HostelPricing tier when reviewing, checking out, or retrying an Order; pending Mollie attempts protect stored prices.
 - Label the action that adds a provisional hostel booking to the basket “Book”; commitment to pay happens at basket checkout.
 - Use `/newsletter` as the newsletter overview, with subscription in a modal; show editor/admin draft newsletters above sent issues and place Create newsletter above Subscribe.
@@ -130,7 +136,8 @@ When the user expresses a new coding/UI/process preference in chat:
 - In Admin Orders, label the draft section “Orders still in draft”, group filters within “Submitted Orders”, and preserve sorting and status filters when returning from Order details.
 - On the Admin Orders overview, show Orders still in draft as a collapsed disclosure with the same heading size as Deleted draft Orders.
 
-- Derive Participant status from User confirmation and valid paid tickets; allow canceled as the sole Admin override, independent of financial records.
+- Derive Player status from valid paid tickets, provisional tickets and User confirmation; without either ticket the status is canceled. Visitors do not require tickets. Allow canceled as the sole Admin override, independent of financial records.
+- Keep snapshot-less, active Mollie payments on legacy submitted Orders provisional for Participant status until reconciliation and the Ticket 3 backfill are complete.
 - Label participant status columns “Participant status”; shorten “Participation canceled” to “Canceled”, and place participant actions on the detail page.
 - Show the effective participant status with the shared colored badge on the Admin participant edit form.
 - In Admin participants, use a collapsible checkbox filter for participant status, preserve all overview filters and sorting when returning from participant or payment editing, and use compact rectangular badges.
@@ -140,6 +147,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - When displaying a player's payment status without a current ticket, show the latest canceled ticket Order if one exists; keep this fallback separate from admission and purchase eligibility.
 - Make each Admin Payments overview row clickable to open its Payment detail, while preserving links to related records.
 - On Admin Payment details, label the return link “Back to payments” and preserve overview sorting and filtering when arriving from the overview.
+- Omit the current Order total from Admin Payment details; the linked Order shows its total.
 - In Admin Payments, show payment status using shared status colors and offer a Not paid filter covering every non-paid status.
 - Make Admin participant overview rows clickable; show the registering User on participant details and identify each Order’s ticket in parentheses.
 - On Admin Order details, link each participant ticket and participant name to their respective detail pages.
@@ -178,7 +186,9 @@ When the user expresses a new coding/UI/process preference in chat:
 - In participant notices, describe processing payments as “Payment is still processing.”
 - Allow Admins to edit manual Payments recorded by an Admin through Payment-scoped routes from the Payment detail page; keep other Payments uneditable and retain the audit history.
 
-- Exclude legacy hostel booking Orders from the registration-to-draft conversion; those bookings were submitted with commitment to pay.
+- Preserve historical Products and Payments when correcting unpaid submitted Orders. When a User has exactly one eligible submitted Order with no payment history and an empty basket, convert that Order to draft if its Products are safe; otherwise cancel and restore eligible Products. The old conversion-to-drafts task remains obsolete.
+- In historical Order correction output, say “Will cancel” in dry runs; show original and replacement Ticket, HostelBooking, Donation and Membership IDs with the draft Order; omit Product IDs, identify Orders requiring Admin review, and summarize canceled Orders and replacement counts.
+- When unresolved Orders defer a User's other eligible Orders, identify both sets in a User summary rather than saying the User was skipped.
 
 - On Admin participant details, label notices for other registrations “Other Participants from the same User” and avoid repeated headings when expanding notices.
 - In Friends and donation forms, align square visibility checkboxes with their labels, show a green check inside the green circle when selected, and place explanations below; show missing required fields clearly.
@@ -240,3 +250,13 @@ When the user expresses a new coding/UI/process preference in chat:
 
 - On Admin Order details, place history below products and payment attempts; link donation and participant names separately, and link existing payments in history.
 - In Admin participant notices, point the disclosure arrow up while expanded and allow it to collapse the notices.
+
+- On Support the EGC, link the introductory donation to the donation form for signed-in Users and the Donations section for guests; link ‘See below’ to that section. Include the sponsoring contact for larger donations on the donation form.
+
+- Default public acknowledgement to checked on donation and Friends membership forms, while preserving the User's selection after validation errors.
+
+- Default the online and physical conference badge checkbox to checked on the Friends membership form, while preserving the User's selection after validation errors.
+
+- Label the Friends membership form badge preference ‘Display online and on my physical conference badge’.
+
+- Title the Friends section on the Sponsors page ‘Donors and Friend of DraGo’.

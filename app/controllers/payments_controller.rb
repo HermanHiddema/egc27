@@ -30,6 +30,9 @@ class PaymentsController < ApplicationController
   rescue Mollie::Exception => e
     Rails.logger.error "[Mollie] Webhook error for payment #{params[:id]}: #{e.message}"
     head :service_unavailable
+  rescue Payment::ReconciliationRequired => e
+    Rails.logger.error "[Mollie] Webhook reconciliation required for payment #{params[:id]}: #{e.message}"
+    head :service_unavailable
   end
 
   private
@@ -56,31 +59,6 @@ class PaymentsController < ApplicationController
     return order_path if order.nil? || order.draft?
 
     submitted_order_path(order)
-  end
-
-  def start_new_payment_attempt
-    order = @participant.current_order
-    order.submit! if order.draft?
-    order.with_lock do
-      return order.payments.completed.order(created_at: :desc).first if order.closed?
-
-      OrderRepricingService.call(order:, date: Date.current)
-      Payment.build_for(@participant).tap do |payment|
-        payment.save!
-        @started_payment_attempt = payment
-      end
-    end
-  end
-
-  # A payment attempt created in this request that never reached Mollie leaves
-  # no trace there, so it is removed again and replaced by a fresh unsaved
-  # payment for the retry offered on the page.
-  def discard_unstarted_payment_attempt
-    return unless @started_payment_attempt&.persisted?
-    return if @started_payment_attempt.mollie_payment_id.present?
-
-    @started_payment_attempt.destroy
-    @payment = Payment.build_for(@participant) if @payment == @started_payment_attempt
   end
 
   def simulate_mollie_payment?

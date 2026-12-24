@@ -8,7 +8,7 @@
     <div class="bg-white border border-gray-200 rounded-lg p-8 shadow-sm">
       <% payment_overview = params.permit(:sort, :direction, :method, :status).to_h %>
       <% payment_path = admin_payment_path(@payment, **payment_overview) %>
-      <%= render "form", payment: @payment, url: payment_path, cancel_path: payment_path, method: :patch, submit_label: "Save changes", amount_eur_input: @amount_eur_input %>
+      <%= render "form", payment: @payment, url: payment_path, cancel_path: payment_path, method: :patch, submit_label: "Save changes", fixed_order_amount: true %>
     </div>
   </div>
 </div>

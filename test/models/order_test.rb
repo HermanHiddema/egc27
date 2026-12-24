@@ -21,6 +21,34 @@ require "test_helper"
 #  fk_rails_...  (user_id => users.id)
 #
 class OrderTest < ActiveSupport::TestCase
+  test "preloaded payments determine draft editability without queries" do
+    participant = participants(:three).dup
+    participant.uuid = SecureRandom.uuid
+    participant.egd_pin = nil
+    participant.save!
+    order = participant.order
+    empty_attempts = Order.includes(:payments).find(order.id)
+    assert_no_queries { assert empty_attempts.editable? }
+    payment = order.payments.create!(amount_cents: order.total_cents, description: "Attempt")
+
+    { "open" => false, "pending" => false, "authorized" => false, "paid" => false,
+      "failed" => true, "canceled" => true, "expired" => true }.each do |status, expected|
+      payment.update_columns(status: status, reconciliation_required: false)
+      assert_equal expected, Order.find(order.id).editable?, "unloaded #{status}"
+      preloaded = Order.includes(:payments).find(order.id)
+      assert_no_queries { assert_equal expected, preloaded.editable?, "preloaded #{status}" }
+    end
+
+    payment.update_columns(status: "failed", reconciliation_required: true)
+    preloaded = Order.includes(:payments).find(order.id)
+    assert_no_queries { assert_not preloaded.editable? }
+    assert_not Order.find(order.id).editable?
+
+    order.update_column(:cancelled_at, Time.current)
+    preloaded = Order.includes(:payments).find(order.id)
+    assert_no_queries { assert_not preloaded.editable? }
+  end
+
   test "registration stores admission on a ticket in the user's draft order" do
     participant = participants(:three).dup
     participant.egd_pin = nil
@@ -108,7 +136,8 @@ class OrderTest < ActiveSupport::TestCase
     assert_equal 2, order.products.count
     total = order.products.sum(:price_cents)
 
-    order.submit!
+    order.prepare_for_payment!
+    order.payments.create!(amount_cents: order.total_cents, description: "Full order", status: "paid", provider: "manual", payment_method: "cash", payment_date: Date.current)
 
     assert order.submitted?
     assert_equal total, order.total_cents
@@ -119,6 +148,7 @@ class OrderTest < ActiveSupport::TestCase
 
   test "payment attempts for the same registration belong to the same order" do
     participant = participants(:one)
+    payments(:open_payment).update!(status: "failed")
     payment = participant.order.payments.create!(status: "failed", amount_cents: participant.order.total_cents, description: "Attempt")
     assert_equal participant.order, payment.order
     assert_equal participant, payment.participant

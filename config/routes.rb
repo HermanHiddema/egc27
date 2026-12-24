@@ -171,6 +171,7 @@ Rails.application.routes.draw do
     resource :payment, only: [:new, :create], controller: "payments"
   end
   get "/friends", to: "friends#show", as: :friends
+  resource :historical_order_correction_notice, only: [:destroy]
   get "/my-donations-and-memberships", to: "friends_purchases#index", as: :friends_purchases
   resources :donations, only: [:show]
   resources :friend_memberships, only: [:show]
@@ -261,6 +262,7 @@ Rails.application.routes.draw do
       resources :participants, only: [:new, :create], controller: "order_participants"
       resources :products, only: [:edit, :update], controller: "order_products"
       resources :payments, only: [:new, :create], controller: "order_payments"
+      resource :historical_order_settlement, only: [:new, :create], controller: "historical_order_settlements"
       resources :hostel_bookings, only: [:new, :create, :edit, :update], controller: "order_hostel_bookings"
     end
     resources :hostel_bookings, only: [:index, :show]

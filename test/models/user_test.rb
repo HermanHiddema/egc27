@@ -235,7 +235,7 @@ class UserTest < ActiveSupport::TestCase
       departure_date: Date.new(2027, 7, 26),
       double_rooms: 1
     )
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     booking.order.payments.create!(
       amount_cents: booking.order.total_cents,
       description: booking.description,
@@ -254,7 +254,7 @@ class UserTest < ActiveSupport::TestCase
       departure_date: Date.new(2027, 7, 26),
       double_rooms: 1
     )
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     booking.order.payments.create!(
       amount_cents: booking.order.total_cents,
       description: booking.description,

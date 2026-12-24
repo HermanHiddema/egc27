@@ -27,6 +27,8 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
     assert_select "section#donations h2", text: "Donations"
     assert_select "a[href=?]", sponsors_path(anchor: "friends-and-donors"), text: "Friends/sponsor list", minimum: 1
     assert_select "a[href=?]", new_participant_path, text: "Register to donate"
+    assert_select "a[href=?]", friends_path(anchor: "donations"), text: "donation"
+    assert_select "a[href=?]", friends_path(anchor: "donations"), text: "See below"
   end
 
   test "donations section explains support and links to sponsors and email" do
@@ -51,6 +53,8 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
     get friends_path
     assert_select "a[href=?]", new_membership_order_path(from: "friends"), text: "Join Friends"
     assert_select "a[href=?]", new_donation_order_path(from: "friends"), text: "Donate"
+    assert_select "a[href=?]", new_donation_order_path(from: "friends"), text: "donation"
+    assert_select "a[href=?]", friends_path(anchor: "donations"), text: "See below"
   end
 
   test "paid recognition respects highest tier and independent donations" do
@@ -64,7 +68,7 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
     get participants_path
     assert_select "img[alt=?]", "Friends of DraGo - White", false
     get sponsors_path
-    assert_select "h2", text: "Friends & Donors", count: 0
+    assert_select "h2", text: "Donors and Friend of DraGo", count: 0
   end
 
   test "historical purchases remain available and private" do
@@ -117,19 +121,19 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
     assert_select "img[alt=?]", "Friends of DraGo - White", false
     assert_select "img[alt=?]", "Friends of DraGo - Gold", false
     get sponsors_path
-    assert_select "h2", text: "Friends & Donors", count: 0
+    assert_select "h2", text: "Donors and Friend of DraGo", count: 0
 
     order = @participant.user.orders.create!(status: "draft")
     donation = Donation.create!(participant: @participant, show_in_sponsor_list: true)
     order.products.create!(productable: donation, price_cents: 2_000)
-    order.submit!
+    order.update_column(:status, "submitted")
     payment = order.payments.create!(amount_cents: order.total_cents, description: "Donation", status: "paid")
     get sponsors_path
-    assert_select "h2", text: "Friends & Donors"
+    assert_select "h2", text: "Donors and Friend of DraGo"
     assert_select "#friends-and-donors p", text: "#{@participant.first_name} #{@participant.last_name}", count: 1
     payment.update!(amount_refunded_cents: 100)
     get sponsors_path
-    assert_select "h2", text: "Friends & Donors", count: 0
+    assert_select "h2", text: "Donors and Friend of DraGo", count: 0
     assert_equal :valid, gold.qualifying_payment_status
   end
 
@@ -216,7 +220,7 @@ class FriendsVisibilityTest < ActionDispatch::IntegrationTest
     order = @participant.user.orders.create!(status: "draft")
     membership = FriendMembership.create!(participant: @participant, tier: tier, **preferences)
     order.products.create!(productable: membership)
-    order.submit!
+    order.update_column(:status, "submitted")
     payment = order.payments.create!(amount_cents: order.total_cents, description: membership.description, status: "paid")
     [membership, payment]
   end

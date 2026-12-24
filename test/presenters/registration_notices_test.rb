@@ -25,7 +25,8 @@ test "paid participant with an unconfirmed user has a group information notice" 
   assert_not notices(participant.reload)[:own].any? { |item| item[:category] == :user_unconfirmed }
 
   unconfirmed = participants(:unconfirmed)
-  assert_equal "unconfirmed", unconfirmed.status
+  unconfirmed.order.update_column(:status, "draft")
+  assert_equal "unconfirmed", unconfirmed.reload.status
   assert_not notices(unconfirmed)[:own].any? { |item| item[:category] == :user_unconfirmed }
 end
 
@@ -39,10 +40,11 @@ test "the user confirmation notice is visible to other group participants" do
   assert_not notices(other.reload)[:others].any? { |item| item[:category] == :user_unconfirmed && item[:participant].id == paid.id }
 end
 
-  test "missing admission and admin cancellation are distinct" do
+  test "canceled participants and admin cancellation are distinct" do
     participant = participants(:three)
     participant.participant_tickets.each { |ticket| ticket.update_columns(invalidated_at: Time.current) }
-    assert notices(participant)[:own].any? { |item| item[:kind] == :warning }
+    assert_equal "canceled", participant.reload.status
+    assert_not notices(participant)[:own].any? { |item| item[:kind] == :warning }
     participant.update_columns(admin_status: "canceled")
     own = notices(participant.reload)[:own]
     assert_not own.any? { |item| item[:kind] == :warning }
@@ -83,6 +85,13 @@ test "draft with products is informational while empty draft is ignored" do
   assert_equal "Unfinished basket.", item[:text]
   Product.where(order: order).delete_all
   assert_not notices(participant)[:orders].any? { |entry| entry[:order].id == order.id }
+end
+
+test "provisional tickets do not produce a missing admission warning" do
+  participant = participants(:three)
+  participant.order.update_column(:status, "draft")
+  assert_equal "email_confirmed", participant.reload.status
+  assert_not notices(participant)[:own].any? { |item| item[:category] == :missing_admission }
 end
 
 test "visitor needs no admission and inherits other group member notices" do

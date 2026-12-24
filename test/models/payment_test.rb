@@ -41,6 +41,26 @@ class PaymentTest < ActiveSupport::TestCase
   include ActionMailer::TestHelper
   include ActiveSupport::Testing::TimeHelpers
 
+  test "payment captures immutable product and pricing details at creation" do
+    order = orders(:three)
+    product = order.products.first
+    participant = product.productable.participant
+    payment = order.payments.create!(amount_cents: order.total_cents, description: "Attempt")
+
+    snapshot = payment.reload.order_snapshot
+    assert_equal "EUR", snapshot.fetch("currency")
+    assert_equal [{ "id" => product.id, "type" => "ParticipantTicket", "item_id" => product.productable_id,
+      "price_cents" => product.price_cents, "details" => {
+        "participant_id" => participant.id, "attendance" => participant.attributes.slice("first_week", "second_week", "weekend", "age_group")
+      } }], snapshot.fetch("products")
+
+    product.update_column(:price_cents, product.price_cents + 100)
+    assert_equal snapshot, payment.reload.order_snapshot
+    payment.order_snapshot = { "products" => [] }
+    assert_not payment.save
+    assert_includes payment.errors[:order_snapshot], "cannot be changed"
+  end
+
   test "valid payment with required attributes" do
     payment = Payment.new(
       participant: participants(:one),
@@ -155,9 +175,11 @@ class PaymentTest < ActiveSupport::TestCase
     assert_not_includes Payment.blocking, expired
   end
 
-  test "a terminal unsuccessful Mollie attempt reprices an open order" do
+  test "a terminal unsuccessful Mollie attempt reprices a draft order" do
     participant = participants(:three)
-    product = participant.order.products.sole
+    order = participant.order
+    order.update_column(:status, "draft")
+    product = order.products.sole
     old_price = product.price_cents
     payment = Payment.create!(participant:, status: "pending", amount_cents: old_price, description: "Attempt")
 
@@ -306,11 +328,12 @@ class PaymentTest < ActiveSupport::TestCase
   end
 
   test "sends payment confirmation email when created as paid" do
+    payments(:open_payment).update!(status: "failed")
     assert_emails 1 do
       Payment.create!(
         participant: participants(:one),
         status: "paid",
-        amount_cents: 19_000,
+        amount_cents: participants(:one).order.total_cents,
         description: "Cash at the venue",
         provider: "manual",
         payment_date: Date.current,
@@ -320,11 +343,12 @@ class PaymentTest < ActiveSupport::TestCase
   end
 
   test "does not send payment confirmation email when created as open" do
+    payments(:open_payment).update!(status: "failed")
     assert_no_emails do
       Payment.create!(
         participant: participants(:one),
         status: "open",
-        amount_cents: 19_000,
+        amount_cents: participants(:one).order.total_cents,
         description: "Bank transfer pending",
         provider: "manual",
         payment_date: Date.current,
@@ -601,25 +625,25 @@ class PaymentTest < ActiveSupport::TestCase
     assert_equal "https://egc2027.test/hook", created_params[:webhook_url]
   end
 
-  test "start_mollie_checkout! replaces an existing Mollie id" do
+  test "start_mollie_checkout! does not replace an existing Mollie id" do
     payment = payments(:open_payment)
     remote = OpenStruct.new(id: "tr_restarted_123", checkout_url: "https://example.test/restarted-checkout")
 
     with_mollie_create(->(_params) { remote }) do
-      payment.start_mollie_checkout!(redirect_url: "https://egc2027.test/return", webhook_url: "https://egc2027.test/hook")
+      assert_raises(ActiveRecord::RecordNotSaved) { payment.start_mollie_checkout!(redirect_url: "https://egc2027.test/return", webhook_url: "https://egc2027.test/hook") }
     end
 
-    assert_equal "tr_restarted_123", payment.reload.mollie_payment_id
+    assert_equal "tr_open123", payment.reload.mollie_payment_id
   end
 
-  test "start_mollie_checkout! raises when Mollie returns no checkout url" do
+  test "start_mollie_checkout! retains the Mollie id when no checkout url is returned" do
     payment = payments(:open_payment)
+    payment.update!(mollie_payment_id: nil)
 
     with_mollie_create(->(_params) { OpenStruct.new(id: "tr_no_url", checkout_url: nil) }) do
-      assert_raises(Mollie::Exception) do
-        payment.start_mollie_checkout!(redirect_url: "https://egc2027.test/return", webhook_url: "https://egc2027.test/hook")
-      end
+      assert_nil payment.start_mollie_checkout!(redirect_url: "https://egc2027.test/return", webhook_url: "https://egc2027.test/hook")
     end
+    assert_equal "tr_no_url", payment.reload.mollie_payment_id
   end
 
   test "sync_from_mollie_webhook updates the matching payment" do
@@ -637,6 +661,56 @@ class PaymentTest < ActiveSupport::TestCase
     with_mollie_get(->(id) { OpenStruct.new(id: id, status: "paid") }) do
       assert_nil Payment.sync_from_mollie_webhook("tr_unknown")
     end
+  end
+
+  test "webhook recovers an attempt from metadata and finalizes its order" do
+    participant = participants(:three).dup
+    participant.uuid = SecureRandom.uuid
+    participant.egd_pin = nil
+    participant.save!
+    order = participant.order
+    assert order.draft?
+    payment = order.payments.create!(amount_cents: order.total_cents, description: "Checkout")
+    remote = OpenStruct.new(id: "tr_recovered", status: "paid",
+      metadata: { "payment_id" => payment.id, "order_id" => order.id },
+      amount: OpenStruct.new(value: format("%.2f", payment.amount_cents / 100.0), currency: "EUR"))
+
+    with_mollie_get(->(_id) { remote }) do
+      assert_equal payment, Payment.sync_from_mollie_webhook(remote.id)
+    end
+
+    assert_equal remote.id, payment.reload.mollie_payment_id
+    assert payment.paid?
+    assert_not payment.reconciliation_required?
+    assert order.reload.submitted?
+  end
+
+  test "webhook ignores metadata with a mismatched order" do
+    payment = payments(:open_payment)
+    payment.update!(mollie_payment_id: nil)
+    remote = OpenStruct.new(id: "tr_wrong_order", status: "paid",
+      metadata: { payment_id: payment.id, order_id: orders(:two).id })
+
+    with_mollie_get(->(_id) { remote }) do
+      assert_nil Payment.sync_from_mollie_webhook(remote.id)
+    end
+
+    assert_nil payment.reload.mollie_payment_id
+    assert_equal "open", payment.status
+  end
+
+  test "webhook metadata cannot replace an existing Mollie id" do
+    payment = payments(:open_payment)
+    original_id = payment.mollie_payment_id
+    remote = OpenStruct.new(id: "tr_different", status: "paid",
+      metadata: { payment_id: payment.id, order_id: payment.order_id })
+
+    with_mollie_get(->(_id) { remote }) do
+      assert_nil Payment.sync_from_mollie_webhook(remote.id)
+    end
+
+    assert_equal original_id, payment.reload.mollie_payment_id
+    assert_equal "open", payment.status
   end
 
   test "simulate_mollie_status! records the simulated status without a Mollie id" do
@@ -669,7 +743,7 @@ class PaymentTest < ActiveSupport::TestCase
   test "preloaded participant and hostel payment payees need no extra queries" do
     participant = participants(:two)
     booking = users(:one).hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 27), double_rooms: 1)
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     hostel_payment = Payment.build_for_hostel_booking(booking)
     hostel_payment.save!
     participant_payment = payments(:paid_payment)

@@ -120,7 +120,7 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
 
   test "canceled order detail shows a red status badge" do
     booking = create_booking_for(users(:one))
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     booking.order.cancel!
     sign_in users(:one)
 
@@ -132,7 +132,7 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
 
   test "submitted order links the hostel booking name and number to its details" do
     booking = create_booking_for(users(:one))
-    booking.order.submit!
+    booking.order.update_column(:status, "submitted")
     sign_in users(:one)
 
     get submitted_order_path(booking.order)
@@ -293,7 +293,7 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_select "button", text: "Continue payment"
   end
 
-  test "past orders shows current mixed order prices and confirms them before retry" do
+  test "historical submitted orders retain their prices and cannot start another payment" do
     sign_in users(:one)
     order = nil
     old_total = nil
@@ -301,48 +301,47 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
       participant = create_player_for(users(:one))
       create_booking_for(users(:one))
       order = participant.draft_ticket.order
-      order.submit!
+      order.update_column(:status, "submitted")
       old_total = order.total_cents
       order.payments.create!(status: "failed", amount_cents: old_total, description: "Failed attempt")
     end
 
     travel_to Time.zone.local(2027, 2, 1, 12) do
-      expected_total = 26_000 + 2 * 8_200
       with_mollie_simulation_enabled do
         get submitted_orders_path
 
         assert_response :success
-        assert_select "p", text: /The total has changed since the last payment attempt/
-        assert_select "form[action='#{pay_submitted_order_path(order)}'] input[name='confirmed_total_cents'][value='#{expected_total}']"
+        assert_select "form[action='#{pay_submitted_order_path(order)}']", count: 0
         assert_equal old_total, order.total_cents
 
-        post pay_submitted_order_path(order), params: { confirmed_total_cents: expected_total, simulate_status: "paid" }
+        assert_no_difference "Payment.count" do
+          post pay_submitted_order_path(order), params: { confirmed_total_cents: old_total, simulate_status: "paid" }
+        end
       end
 
-      assert_equal expected_total, order.total_cents
-      assert_equal expected_total, order.payments.order(:id).last.amount_cents
-      assert order.payments.order(:id).last.paid?
+      assert_equal old_total, order.total_cents
+      assert_equal "failed", order.payments.order(:id).last.status
     end
   end
 
-  test "outstanding order filter excludes paid and canceled orders" do
+  test "payment underway filter excludes unpaid orders without an active payment" do
     sign_in users(:one)
     Payment.where(id: payments(:open_payment).id).update_all(status: "paid")
     orders(:three).cancel!
     outstanding = create_player_for(users(:one)).draft_ticket.order
-    outstanding.submit!
+    outstanding.update_column(:status, "submitted")
 
     get submitted_orders_path(outstanding: 1)
 
     assert_response :success
-    assert_select "article[data-clickable-row-url-value=?]", submitted_order_path(outstanding), count: 1
+    assert_select "article[data-clickable-row-url-value=?]", submitted_order_path(outstanding), count: 0
     assert_select "article[data-clickable-row-url-value=?]", submitted_order_path(orders(:one)), count: 0
     assert_select "article[data-clickable-row-url-value=?]", submitted_order_path(orders(:three)), count: 0
   end
 
   test "past orders loads retry prices without queries per order" do
     sign_in users(:one)
-    create_player_for(users(:one)).draft_ticket.order.submit!
+    create_player_for(users(:one)).draft_ticket.order.update_column(:status, "submitted")
     get submitted_orders_path
 
     count_queries = lambda do
@@ -357,21 +356,21 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     end
 
     initial_count = count_queries.call
-    2.times { create_player_for(users(:one)).draft_ticket.order.submit! }
+    2.times { create_player_for(users(:one)).draft_ticket.order.update_column(:status, "submitted") }
     assert_equal initial_count, count_queries.call
   end
 
-  test "retry requires reviewing the total if prices change after the overview is shown" do
+  test "viewing a historical order after a pricing change does not change it" do
     sign_in users(:one)
     order = nil
     displayed_total = nil
     travel_to Time.zone.local(2027, 1, 31, 12) do
       order = create_player_for(users(:one)).draft_ticket.order
-      order.submit!
+      order.update_column(:status, "submitted")
       displayed_total = order.total_cents
       order.payments.create!(status: "failed", amount_cents: displayed_total, description: "Failed attempt")
       get submitted_orders_path
-      assert_select "form[action='#{pay_submitted_order_path(order)}'] input[name='confirmed_total_cents'][value='#{displayed_total}']"
+      assert_select "form[action='#{pay_submitted_order_path(order)}']", count: 0
     end
 
     travel_to Time.zone.local(2027, 2, 1, 12) do
@@ -379,8 +378,8 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
         post pay_submitted_order_path(order), params: { confirmed_total_cents: displayed_total }
       end
       assert_redirected_to submitted_order_path(order)
-      assert_match "review the updated total", flash[:alert]
-      assert_equal 26_000, order.total_cents
+      assert_match "cannot start another payment", flash[:alert]
+      assert_equal displayed_total, order.total_cents
     end
   end
 
@@ -530,9 +529,9 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:one)
     get submitted_orders_path(outstanding: 1)
     assert_response :success
-    assert_select "a", text: "Review outstanding Orders"
-    assert_select '#user-menu [aria-label*="outstanding Order"].bg-red-100', text: /\d+ unpaid/
-    assert_select "[role=status].bg-blue-50.text-blue-800", text: /You have 2 unpaid orders/
+    assert_select "a", text: "Review Orders with payments underway"
+    assert_select '#user-menu [aria-label*="payment underway"].bg-red-100', text: /\d+ processing/
+    assert_select "[role=status].bg-blue-50.text-blue-800", text: /You have 1 Order with a payment underway/
     assert_select "[role=status] svg[aria-hidden=true]"
     assert_select 'button.cursor-pointer[aria-label="Dismiss outstanding Orders notification"]'
     assert_select ".flex.justify-end a.btn-primary", text: "Show all Orders"
@@ -542,17 +541,17 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference ["Order.count", "Payment.count"] do
       post dismiss_outstanding_notification_path
     end
-    assert_equal [orders(:one).id, orders(:three).id].sort,
+    assert_equal [orders(:one).id],
       Rails.cache.read("users/#{users(:one).id}/dismissed_outstanding_order_ids").sort
     assert_no_match(/outstanding_orders_#{users(:one).id}/, response.headers["Set-Cookie"].to_s)
     get submitted_orders_path
-    assert_select "a", text: "Review outstanding Orders", count: 0
-    assert_select '#user-menu [aria-label*="outstanding Order"]'
+    assert_select "a", text: "Review Orders with payments underway", count: 0
+    assert_select '#user-menu [aria-label*="payment underway"]'
 
     Order.where(id: orders(:two).id).update_all(user_id: users(:one).id)
-    Payment.where(order_id: orders(:two).id).update_all(status: "failed")
+    Payment.where(order_id: orders(:two).id).update_all(status: "pending")
     get submitted_orders_path
-    assert_select "a", text: "Review outstanding Orders"
+    assert_select "a", text: "Review Orders with payments underway"
   ensure
     Rails.cache = original_cache
   end
@@ -561,8 +560,8 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:two)
     Payment.where(id: payments(:paid_payment).id).update_all(amount_refunded_cents: 1000, amount_charged_back_cents: 500)
     get submitted_orders_path(outstanding: 1)
-    assert_select "a", text: "Review outstanding Orders", count: 0
-    assert_select '#user-menu [aria-label*="outstanding Order"]', count: 0
+    assert_select "a", text: "Review Orders with payments underway", count: 0
+    assert_select '#user-menu [aria-label*="payment underway"]', count: 0
     assert_select "a", text: "Order #{orders(:two).id}", count: 0
     get submitted_order_path(orders(:two))
     assert_select "p", text: /Refunded: € 10.00/
@@ -573,6 +572,7 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:one)
     order = orders(:one)
     active = payments(:open_payment)
+    active.update_column(:status, "failed")
     unsuccessful = Payment.create!(order: order, amount_cents: order.total_cents, description: "Later attempt", status: "expired", created_at: active.created_at + 1.minute)
 
     %w[open pending authorized].each do |status|
@@ -613,6 +613,6 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_select ".text-base", text: /Expired/
     assert_select "details:not([open]) summary", "Previous payment attempts"
     assert_select "details", text: /Failed/
-    assert_select "button", text: "Retry payment"
+    assert_select "button", text: "Retry payment", count: 0
   end
 end

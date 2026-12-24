@@ -42,7 +42,7 @@ class LegacyOrderConversionTest < ActiveSupport::TestCase
     booking = @order.user.hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 27), double_rooms: 1)
     booking_order = booking.order
     booking_product = booking.product
-    booking_order.submit!
+    booking_order.update_column(:status, "submitted")
     [booking, booking_order, booking_product].each { |record| record.update_columns(created_at: @date) }
     PaperTrail::Version.where(item_type: "HostelBooking", item_id: booking.id).delete_all
     PaperTrail::Version.where(item_type: "Order", item_id: booking_order.id).delete_all

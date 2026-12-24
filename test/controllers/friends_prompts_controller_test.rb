@@ -144,6 +144,9 @@ class FriendsPromptsControllerTest < ActionDispatch::IntegrationTest
   test "donation form explains donations and returning suppresses only one invitation" do
     get new_donation_order_path
     assert_select "a[href=?][target=_blank][rel=?]", friends_path(anchor: "donations"), "noopener noreferrer", text: "Learn more about Donations (opens in a new tab)"
+    assert_select "p", text: "To discuss larger donations, you are also very welcome to contact sponsoring@egc2027.nl." do
+      assert_select "a[href=?]", "mailto:sponsoring@egc2027.nl", text: "sponsoring@egc2027.nl"
+    end
     assert_match "Donations support EGC 2027", response.body
     assert_select "[role=alert]", text: "true", count: 0
     get order_path

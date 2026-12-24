@@ -107,7 +107,10 @@ class Admin::PaymentsController < ApplicationController
 
   def payment_params
     permitted = params.require(:payment).permit(:amount_eur, :description, :payment_method, :payment_date, :reference)
-    amount_eur_input = permitted.delete(:amount_eur).to_s
+    raw_amount = permitted.delete(:amount_eur)
+    return normalize_european_dates(permitted, dates: [:payment_date]) if raw_amount.nil?
+
+    amount_eur_input = raw_amount.to_s
     @amount_eur_input = amount_eur_input
     amount_eur_str = amount_eur_input.tr(",", ".")
     begin

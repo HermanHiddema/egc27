@@ -6,24 +6,28 @@ class FriendsPurchaseService
 
     Order.transaction do
       order.save! if order.new_record?
-      donation = Donation.create!(participant:, show_in_sponsor_list:)
-      order.with_lock { order.products.create!(productable: donation, price_cents: cents) }
+      order.with_lock do
+        donation = Donation.create!(participant:, show_in_sponsor_list:)
+        order.products.create!(productable: donation, price_cents: cents)
+      end
     end
   end
 
   def self.add_membership!(order:, participant:, tier:, actor:, show_badge: false, show_in_sponsor_list: false)
     validate_purchase!(order, participant, actor)
     Order.transaction do
-      participant.with_lock do
-        membership = FriendMembership.new(participant:, tier:, show_badge:, show_in_sponsor_list:)
-        raise ActiveRecord::RecordInvalid, membership unless membership.valid?
-        if (message = membership.purchase_error)
-          membership.errors.add(:base, message)
-          raise ActiveRecord::RecordInvalid, membership
+      order.save! if order.new_record?
+      order.with_lock do
+        participant.with_lock do
+          membership = FriendMembership.new(participant:, tier:, show_badge:, show_in_sponsor_list:)
+          raise ActiveRecord::RecordInvalid, membership unless membership.valid?
+          if (message = membership.purchase_error)
+            membership.errors.add(:base, message)
+            raise ActiveRecord::RecordInvalid, membership
+          end
+          membership.save!
+          order.add_product_to_draft!(membership)
         end
-        order.save! if order.new_record?
-        membership.save!
-        order.add_product_to_draft!(membership)
       end
     end
   end

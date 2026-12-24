@@ -48,8 +48,8 @@ class User < ApplicationRecord
   end
 
   def prepare_draft_orders_for_destruction
-    if orders.submitted.exists?
-      errors.add(:base, "An account with submitted orders cannot be deleted")
+    if orders.history.exists? || Payment.where(order_id: orders.select(:id)).exists?
+      errors.add(:base, "An account with submitted orders or payment history cannot be deleted")
       throw :abort
     end
 
@@ -118,7 +118,7 @@ class User < ApplicationRecord
   end
 
   def account_deletable?
-    regular? && articles.none? && events.none? && !orders.submitted.exists? && !hostel_bookings.joins(:payments).exists?
+    regular? && articles.none? && events.none? && !orders.history.exists? && !orders.joins(:payments).exists? && !hostel_bookings.joins(:payments).exists?
   end
 
   def password_set?
