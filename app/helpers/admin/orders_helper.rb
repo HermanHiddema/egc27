@@ -1,8 +1,8 @@
 module Admin::OrdersHelper
   def admin_order_history_event(version)
-    changes = version.changeset || {}
     case version.item_type
     when "Order"
+      changes = version.object_changes.present? ? (PaperTrail.serializer.load(version.object_changes) || {}) : {}
       return "Order created" if version.event == "create"
       return "Draft Order deleted" if version.event == "destroy"
       return "Order canceled" if changes.dig("cancelled_at")&.last.present?
@@ -11,17 +11,9 @@ module Admin::OrdersHelper
 
       "Order updated"
     when "Product"
-      product = Product.find_by(id: version.item_id) || version.reify
-      changes = version.changeset || {}
-      type = product&.productable_type || changes.dig("productable_type", 1)
-      id = product&.productable_id || changes.dig("productable_id", 1)
+      type, id = @history_product_references[version.id]
       label = type.present? && id.present? ? "#{type} ##{id}" : "Product ##{version.item_id}"
-      item = case type
-      when "ParticipantTicket" then ParticipantTicket.find_by(id: id)
-      when "HostelBooking" then HostelBooking.find_by(id: id)
-      when "FriendMembership" then FriendMembership.find_by(id: id)
-      when "Donation" then Donation.find_by(id: id)
-      end
+      item = @history_product_items[[type, id]]
       path = case item
       when ParticipantTicket then admin_participant_ticket_path(item)
       when HostelBooking then admin_hostel_booking_path(item) if item.product
@@ -36,7 +28,7 @@ module Admin::OrdersHelper
       end
       safe_join([path ? link_to(label, path, class: "text-brand-blue-700 underline") : label, " #{action}"])
     when "Payment"
-      payment = Payment.find_by(id: version.item_id)
+      payment = @history_payments[version.item_id]
       label = "Payment ##{version.item_id}"
       action = version.event == "create" ? "recorded" : "updated"
       safe_join([payment ? link_to(label, admin_payment_path(payment), class: "text-brand-blue-700 underline") : label, " #{action}"])
