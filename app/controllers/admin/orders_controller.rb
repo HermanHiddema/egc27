@@ -253,6 +253,25 @@ class Admin::OrdersController < ApplicationController
     @order_history = versions.where(order_id: order_id).or(order_versions).or(payment_versions).order(created_at: :desc, id: :desc).to_a
     actor_ids = @order_history.filter_map { |version| Integer(version.whodunnit, exception: false) }
     @version_actors = User.where(id: actor_ids).index_by(&:id)
+
+    product_versions = @order_history.select { |version| version.item_type == "Product" }
+    products = Product.where(id: product_versions.map(&:item_id)).index_by(&:id)
+    @history_product_references = product_versions.to_h do |version|
+      product = products[version.item_id]
+      snapshot = version.object.present? ? (version.object_deserialized || {}) : {}
+      changes = version.object_changes.present? ? (PaperTrail.serializer.load(version.object_changes) || {}) : {}
+      type = product&.productable_type || snapshot["productable_type"] || changes.dig("productable_type", 1)
+      id = product&.productable_id || snapshot["productable_id"] || changes.dig("productable_id", 1)
+      [version.id, [type, Integer(id, exception: false)]]
+    end
+    @history_product_items = {}
+    { "ParticipantTicket" => ParticipantTicket, "HostelBooking" => HostelBooking,
+      "FriendMembership" => FriendMembership, "Donation" => Donation }.each do |type, model|
+      ids = @history_product_references.values.filter_map { |item_type, id| id if item_type == type }.uniq
+      model.includes(:product).where(id: ids).each { |item| @history_product_items[[type, item.id]] = item } if ids.any?
+    end
+    payment_ids = @order_history.filter_map { |version| version.item_id if version.item_type == "Payment" }
+    @history_payments = Payment.where(id: payment_ids).index_by(&:id)
   end
 
   def set_order

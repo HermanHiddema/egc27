@@ -20,6 +20,17 @@ class AdminParticipantNoticesTest < ApplicationSystemTestCase
     assert_selector "td[data-notice-cell] details[open]"
     assert_current_path admin_participants_path(name: "Alice Smith")
   end
+  test "notice arrow points up when open and can close the disclosure" do
+    visit admin_participants_path(name: "Dave Pending")
+    arrow = find("td[data-notice-cell] [data-notice-chevron]")
+    assert_equal "none", page.evaluate_script("getComputedStyle(arguments[0]).rotate", arrow)
+    arrow.click
+    assert_selector "td[data-notice-cell] details[open]"
+    assert_equal "180deg", page.evaluate_script("getComputedStyle(arguments[0]).rotate", arrow)
+    arrow.click
+    assert_no_selector "td[data-notice-cell] details[open]"
+  end
+
 test "expanded detail notices replace see all with see less" do
   participant = participants(:one)
   Participant.where.not(id: participant.id).limit(5).each do |other|

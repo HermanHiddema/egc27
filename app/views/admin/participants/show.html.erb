@@ -47,7 +47,9 @@
     </section>
     <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mb-6">
       <h2 class="text-2xl font-semibold mb-4">Valid participant ticket</h2>
-      <% if @valid_ticket %>
+      <% if @participant.visitor? %>
+        <p class="text-neutral-700">No admission ticket needed.</p>
+      <% elsif @valid_ticket %>
         <%= link_to "Ticket ##{@valid_ticket.id}", admin_participant_ticket_path(@valid_ticket), class: "text-brand-blue-700 underline" %>
       <% else %>
         <p class="text-neutral-700">No valid participant ticket.</p>

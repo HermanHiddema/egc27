@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-  static targets = ["query", "value", "results", "status", "submit", "trigger", "panel", "selection"]
+  static targets = ["query", "value", "results", "status", "submit", "trigger", "panel", "selection", "announcement"]
   static values = { url: String, autoSubmit: Boolean }
 
   connect() {
@@ -41,6 +41,7 @@ export default class extends Controller {
     clearTimeout(this.timer)
     this.request?.abort()
     this.statusTarget.textContent = ""
+    this.announcementTarget.textContent = ""
     this.resultsTarget.replaceChildren()
     this.activeIndex = -1
     this.queryTarget.removeAttribute("aria-activedescendant")
@@ -72,7 +73,9 @@ export default class extends Controller {
         option.match = match
         this.resultsTarget.append(option)
       })
-      this.statusTarget.textContent = matches.length ? `${matches.length} matches. Use the arrow keys to select.` : "No matches found."
+      const message = matches.length ? `${matches.length} matches. Use the arrow keys to select.` : "No matches found."
+      this.statusTarget.textContent = this.autoSubmitValue && matches.length ? "" : message
+      this.announcementTarget.textContent = this.autoSubmitValue && matches.length ? message : ""
     } catch (error) {
       if (error.name !== "AbortError") this.statusTarget.textContent = "Search could not be completed. Please try again."
     }
@@ -109,6 +112,7 @@ export default class extends Controller {
   select(match) {
     const changed = this.valueTarget.value !== String(match.id)
     this.selectionTarget.textContent = match.label
+    this.triggerTarget.title = match.label
     this.valueTarget.value = match.id
     if (this.hasSubmitTarget) this.submitTarget.disabled = false
     this.statusTarget.textContent = ""

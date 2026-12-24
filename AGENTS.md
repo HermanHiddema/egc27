@@ -244,6 +244,13 @@ When the user expresses a new coding/UI/process preference in chat:
 
 - On the mobile homepage, show notices, the registration button, one recent news item, recently registered participants, and sponsors in that order.
 
+- On Admin participant details, say visitors need no admission ticket; keep notice chevrons beside their summaries.
+- Keep Admin Order overview product summaries compact; show the selected owner’s full name and email on hover without visible match counts.
+- Link the payer on Admin Order details to the User, with the User ID on hover; identify and link underlying products in Order history when available.
+
+- On Admin Order details, place history below products and payment attempts; link donation and participant names separately, and link existing payments in history.
+- In Admin participant notices, point the disclosure arrow up while expanded and allow it to collapse the notices.
+
 - On Support the EGC, link the introductory donation to the donation form for signed-in Users and the Donations section for guests; link ‘See below’ to that section. Include the sponsoring contact for larger donations on the donation form.
 
 - Default public acknowledgement to checked on donation and Friends membership forms, while preserving the User's selection after validation errors.

@@ -1,6 +1,136 @@
 require "test_helper"
 
 class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
+  test "order history batches product and payment lookups as history grows" do
+    sign_in users(:admin)
+    bookings = 3.times.map do
+      users(:one).hostel_bookings.create!(arrival_date: "2027-07-24", departure_date: "2027-07-25", single_rooms: 1)
+    end
+    order = bookings.first.order
+    tickets = [participant_tickets(:one), participant_tickets(:two), participant_tickets(:three)]
+    payments = [payments(:open_payment), payments(:paid_payment), payments(:manual_payment)]
+    add_history = lambda do |index|
+      booking = bookings[index]
+      PaperTrail::Version.create!(item_type: "Product", item_id: booking.product.id, event: "item_updated", order_id: order.id)
+      PaperTrail::Version.create!(item_type: "Product", item_id: 900_000 + index, event: "destroy", order_id: order.id,
+        object: YAML.dump({ "id" => 900_000 + index, "order_id" => order.id, "productable_type" => "ParticipantTicket", "productable_id" => tickets[index].id, "price_cents" => 100 }))
+      PaperTrail::Version.create!(item_type: "Payment", item_id: payments[index].id, event: "update", order_id: order.id)
+    end
+    count_queries = lambda do
+      queries = []
+      subscriber = ->(_name, _start, _finish, _id, payload) do
+        queries << payload[:sql] if payload[:sql].match?(/\ASELECT/i)
+      end
+      ActiveSupport::Notifications.subscribed(subscriber, "sql.active_record") { get history_admin_order_path(order) }
+      assert_response :success
+      queries
+    end
+
+    add_history.call(0)
+    baseline = count_queries.call
+    add_history.call(1)
+    add_history.call(2)
+    expanded = count_queries.call
+    assert_operator expanded.size, :<=, baseline.size
+    bookings.each { |booking| assert_select "a[href=?]", admin_hostel_booking_path(booking), text: "HostelBooking ##{booking.id}" }
+    tickets.each { |ticket| assert_select "a[href=?]", admin_participant_ticket_path(ticket), text: "ParticipantTicket ##{ticket.id}" }
+    payments.each { |payment| assert_select "a[href=?]", admin_payment_path(payment), text: "Payment ##{payment.id}" }
+  end
+
+  test "deleted draft history retains removed product snapshots" do
+    sign_in users(:admin)
+    booking = users(:one).hostel_bookings.create!(arrival_date: "2027-07-24", departure_date: "2027-07-25", single_rooms: 1)
+    order = booking.order
+    booking_id = booking.id
+    product_id = booking.product.id
+    PaperTrail::Version.create!(item_type: "Product", item_id: product_id, event: "destroy", order_id: order.id,
+      object: YAML.dump({ "id" => product_id, "order_id" => order.id, "productable_type" => "HostelBooking", "productable_id" => booking_id, "price_cents" => 100 }))
+    order_id = order.id
+    order.destroy!
+
+    get history_admin_order_path(order_id)
+    assert_response :success
+    assert_select "p", text: "This draft Order has been deleted."
+    assert_select "li", text: /HostelBooking ##{booking_id} removed/
+    assert_select "a", text: "HostelBooking ##{booking_id}", count: 0
+  end
+
+  test "order details link donations and place linked payment history last" do
+    sign_in users(:admin)
+    participant = participants(:one)
+    order = participant.user.orders.create!(status: "draft")
+    donation = Donation.create!(participant: participant)
+    product = order.products.create!(productable: donation, price_cents: 2_000)
+    original_friends_enabled = ENV["FRIENDS_ENABLED"]
+    begin
+      ENV["FRIENDS_ENABLED"] = "true"
+      payment = order.payments.create!(status: "failed", amount_cents: 2_000, description: "Test")
+    ensure
+      ENV["FRIENDS_ENABLED"] = original_friends_enabled
+    end
+    PaperTrail::Version.create!(item_type: "Payment", item_id: payment.id, event: "create", order_id: order.id)
+    PaperTrail::Version.create!(item_type: "Payment", item_id: 999999, event: "update", order_id: order.id)
+
+    get admin_order_path(order)
+    assert_response :success
+    assert_select "li#product-#{product.id}" do
+      assert_select "a[href=?]", admin_donation_path(donation), text: "Donation ##{donation.id}"
+      assert_select "a[href=?]", admin_participant_path(participant), text: "#{participant.first_name} #{participant.last_name}"
+    end
+    headings = css_select("section h2").map(&:text)
+    assert_operator headings.index("Products"), :<, headings.index("Payment attempts")
+    assert_operator headings.index("Payment attempts"), :<, headings.index("Order history")
+    assert_select "section", text: /Order history/ do
+      assert_select "a[href=?]", admin_payment_path(payment), text: "Payment ##{payment.id}"
+      assert_select "li", text: /Payment #999999 updated/
+      assert_select "a", text: "Payment #999999", count: 0
+    end
+
+    get admin_donation_path(donation)
+    assert_response :success
+    assert_select "h1", text: "Donation ##{donation.id}"
+    assert_select "a[href=?]", admin_order_path(order), text: "Back to Order"
+
+    sign_out users(:admin)
+    sign_in users(:two)
+    get admin_donation_path(donation)
+    assert_redirected_to root_path
+  end
+
+  test "order details link the payer and identify history products" do
+    sign_in users(:admin)
+    booking = users(:one).hostel_bookings.create!(arrival_date: "2027-07-24", departure_date: "2027-07-26", single_rooms: 1)
+    order = booking.order
+    product = booking.product
+    PaperTrail::Version.create!(item_type: "Product", item_id: product.id, event: "create", order_id: order.id,
+      object_changes: YAML.dump({ "productable_type" => [nil, "HostelBooking"], "productable_id" => [nil, booking.id] }))
+    PaperTrail::Version.create!(item_type: "Product", item_id: 999999, event: "destroy", order_id: order.id,
+      object: YAML.dump({ "id" => 999999, "order_id" => order.id, "productable_type" => "HostelBooking", "productable_id" => 999999, "price_cents" => 100 }))
+
+    get admin_order_path(order)
+    assert_response :success
+    assert_select "a[href=?][title=?]", admin_user_path(order.user), "User ID: #{order.user.id}", text: order.user.display_name
+    assert_select "section", text: /Order history/ do
+      assert_select "a[href=?]", admin_hostel_booking_path(booking), text: "HostelBooking ##{booking.id}"
+      assert_select "li", text: /HostelBooking #999999 removed/
+    end
+  end
+
+  test "order overview summarizes repeated products and owner selector exposes its full value" do
+    sign_in users(:admin)
+    user = users(:one)
+    2.times { user.hostel_bookings.create!(arrival_date: "2027-07-24", departure_date: "2027-07-25", single_rooms: 1) }
+    order = user.orders.drafts.sole
+    get edit_admin_order_path(order)
+    assert_select "button[data-remote-select-target='trigger'][title=?]", "#{user.display_name} (#{user.email})"
+    order.payments.create!(status: "paid", provider: "manual", payment_method: "cash", payment_date: Date.current,
+      amount_cents: order.total_cents, description: "Hostel bookings")
+    get admin_orders_path
+    assert_select "tr[data-clickable-row-url-value=?]", admin_order_path(order) do
+      assert_select "li.truncate", text: "2 hostel bookings"
+    end
+  end
+
   test "draft order list uses preloaded payments for delete actions" do
     drafts = [users(:one), users(:two)].map { |user| user.orders.create!(status: "draft") }
     sign_in users(:admin)

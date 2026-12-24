@@ -20,7 +20,7 @@
     <% end %>
     <dl class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
       <div><dt class="font-semibold text-neutral-700">Created</dt><dd class="text-neutral-900"><%= l(@order.created_at, format: :long) %></dd></div>
-      <div><dt class="font-semibold text-neutral-700">Payer</dt><dd class="text-neutral-900"><%= @order.user.display_name %><br><span class="text-neutral-500"><%= @order.user.email %></span></dd></div>
+      <div><dt class="font-semibold text-neutral-700">Payer</dt><dd class="text-neutral-900"><%= link_to @order.user.display_name, admin_user_path(@order.user), class: "text-brand-blue-700 underline", title: "User ID: #{@order.user.id}" %><br><span class="text-neutral-500"><%= @order.user.email %></span></dd></div>
       <div><dt class="font-semibold text-neutral-700">Order total</dt><dd class="text-neutral-900"><%= Settlement.format_cents(@order.total_cents) %></dd></div>
       <div><dt class="font-semibold text-neutral-700">Cancelled at</dt><dd class="text-neutral-900"><%= @order.cancelled_at ? l(@order.cancelled_at, format: :long) : "—" %></dd></div>
     </dl>
@@ -43,8 +43,6 @@
     <% end %>
   </section>
 
-  <%= render "history" %>
-
   <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mb-6">
     <h2 class="text-xl font-semibold mb-4">Products</h2>
     <ul class="divide-y divide-gray-200">
@@ -62,8 +60,9 @@
             <% elsif product.productable.is_a?(FriendMembership) %>
               <% membership = product.productable %>
               <%= link_to "#{membership.tier.capitalize} Friends membership", admin_friend_membership_path(membership), class: "font-semibold text-brand-blue-700 underline" %> for <%= link_to "#{membership.participant.first_name} #{membership.participant.last_name}", admin_participant_path(membership.participant), class: "font-semibold text-brand-blue-700 underline" %>
-            <% else %>
-              <%= link_to product.productable.description, admin_participant_path(product.productable.participant), class: "font-semibold text-brand-blue-700 underline" %>
+            <% elsif product.productable.is_a?(Donation) %>
+              <% donation = product.productable %>
+              <%= link_to "Donation ##{donation.id}", admin_donation_path(donation), class: "font-semibold text-brand-blue-700 underline" %> for <%= link_to "#{donation.participant.first_name} #{donation.participant.last_name}", admin_participant_path(donation.participant), class: "font-semibold text-brand-blue-700 underline" %>
             <% end %>
           </div>
           <span class="whitespace-nowrap font-medium"><%= Settlement.format_cents(product.price_cents) %></span>
@@ -72,7 +71,7 @@
     </ul>
   </section>
 
-  <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
+  <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mb-6">
     <h2 class="text-xl font-semibold mb-4">Payment attempts</h2>
     <% if @payments.any? %>
       <div class="overflow-x-auto">
@@ -95,6 +94,8 @@
       <p class="text-neutral-700">No payment attempts have been made.</p>
     <% end %>
   </section>
+
+  <%= render "history" %>
 </div>
 <%= render "admin/orders/cancellation_dialog" %>
 

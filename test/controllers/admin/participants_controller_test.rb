@@ -153,7 +153,8 @@ end
     sign_in users(:admin)
     get admin_participant_path(participants(:visitor_one))
     assert_response :success
-    assert_match "No valid participant ticket", response.body
+    assert_select "p", text: "No admission ticket needed."
+    assert_select "p", text: "No valid participant ticket.", count: 0
     assert_match "No Orders", response.body
   end
 
