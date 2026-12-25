@@ -167,4 +167,46 @@ class UsersAuthorizationTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_select "h1", text: "Invite User"
   end
+
+  test "superadmin sees staff and can manage ordinary roles" do
+    admin = users(:admin)
+    admin.superadmin!
+    sign_in admin
+    get users_path
+    assert_response :success
+    assert_select "td", text: "Superadmin"
+    patch user_path(users(:one)), params: { user: { role: "editor" } }
+    assert users(:one).reload.editor?
+  end
+
+  test "regular users cannot promote themselves" do
+    sign_in users(:one)
+    patch user_path(users(:one)), params: { user: { role: "superadmin" } }
+    assert_redirected_to root_path
+    assert users(:one).reload.regular?
+  end
+
+  test "admins cannot grant superadmin by editing or inviting" do
+    sign_in users(:admin)
+    get invite_user_path
+    assert_select "select[name='user[role]'] option[value='superadmin']", count: 0
+    assert_no_difference "User.count" do
+      post send_invitation_user_path, params: { user: { email: "technical@example.org", role: "superadmin" } }
+      assert_response :forbidden
+    end
+    [users(:admin), users(:one)].each do |target|
+      patch user_path(target), params: { user: { role: "superadmin" } }
+      assert_response :forbidden
+      refute target.reload.superadmin?
+    end
+  end
+
+  test "admins cannot take over a superadmin account" do
+    target = users(:one)
+    target.superadmin!
+    sign_in users(:admin)
+    patch user_path(target), params: { user: { email: "changed@example.org", role: "admin" } }
+    assert_response :forbidden
+    assert target.reload.superadmin?
+  end
 end

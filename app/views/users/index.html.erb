@@ -10,8 +10,9 @@
     <%= form_with url: users_path, method: :get, local: true, class: "flex flex-wrap items-end gap-3", data: { controller: "auto-submit" } do %>
       <div>
         <label for="role" class="block text-xs font-semibold uppercase tracking-wide text-neutral-700 mb-1">Role</label>
-        <%= select_tag :role, options_for_select([["Staff (admins & editors)", ""], ["Admins", "admin"], ["Editors", "editor"], ["Regular", "regular"], ["All roles", "all"]], @role_filter), class: "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900", data: { action: "change->auto-submit#submit" } %>
+        <%= select_tag :role, options_for_select([["Staff (admins & editors)", ""], ["Superadmins", "superadmin"], ["Admins", "admin"], ["Editors", "editor"], ["Regular", "regular"], ["All roles", "all"]], @role_filter), class: "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900", data: { action: "change->auto-submit#submit" } %>
       </div>
+      <%= hidden_field_tag :role_sort, @role_sort if @role_sort %>
       <noscript><%= submit_tag "Filter", class: "btn-primary" %></noscript>
     <% end %>
   </div>
@@ -23,7 +24,11 @@
           <tr>
             <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700">Display name</th>
             <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700">Email</th>
-            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700">Role</th>
+            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700" aria-sort="<%= { "asc" => "ascending", "desc" => "descending" }.fetch(@role_sort, "none") %>">
+              <%= link_to users_path(role: @role_filter, role_sort: @role_sort == "asc" ? "desc" : "asc"), class: "hover:underline" do %>
+                Role <span aria-hidden="true"><%= { "asc" => "↑", "desc" => "↓" }.fetch(@role_sort, "↕") %></span>
+              <% end %>
+            </th>
             <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700">User ID</th>
             <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-700">Actions</th>
           </tr>
@@ -33,10 +38,10 @@
             <tr>
               <td class="px-4 py-3 text-sm text-neutral-900"><%= user.display_name %></td>
               <td class="px-4 py-3 text-sm text-neutral-700"><%= user.email %></td>
-              <td class="px-4 py-3 text-sm text-neutral-700"><%= user.role %></td>
+              <td class="px-4 py-3 text-sm text-neutral-700"><%= user.role.humanize %></td>
               <td class="px-4 py-3 text-sm text-neutral-700"><%= user.id %></td>
               <td class="px-4 py-3 text-sm text-neutral-700">
-                <%= link_to "Edit", edit_user_path(user), class: "text-brand-blue-600 hover:text-brand-red-600 transition" %>
+                <%= link_to "Edit", edit_user_path(user), class: "text-brand-blue-600 hover:text-brand-red-600 transition" if !user.superadmin? || user == current_user %>
               </td>
             </tr>
           <% end %>
