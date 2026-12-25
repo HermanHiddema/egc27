@@ -17,13 +17,14 @@
 	"customizations": {
 		"vscode": {
 			"settings": {
+				"rubyLsp.bundleGemfile": ".devcontainer/ruby-lsp.Gemfile",
 				"rubyLsp.rubyVersionManager": {
 					"identifier": "mise"
 				}
 			}
 		}
 	},
-	"postCreateCommand": "mise install"
+	"postCreateCommand": "mise install && mise exec -- bundle install && mise exec -- bundle install --gemfile=.devcontainer/ruby-lsp.Gemfile"
 
 	// Features to add to the dev container. More info: https://containers.dev/features.
 	// "features": {},
