@@ -33,7 +33,7 @@
         <div>
           <%= form.label :role, class: "block text-sm font-medium text-gray-700 mb-2" %>
           <%= form.select :role,
-                          options_for_select(User::ROLES.map { |role| [role.titleize, role] }, @user.role),
+                          options_for_select(User::WEB_ASSIGNABLE_ROLES.map { |role| [role.titleize, role] }, @user.role),
                           {},
                           class: "w-full border border-gray-300 rounded-lg px-4 py-2 focus:ring-brand-blue-600 focus:border-brand-blue-600" %>
         </div>

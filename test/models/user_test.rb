@@ -390,4 +390,18 @@ class UserTest < ActiveSupport::TestCase
     assert_equal "reconfirm_after@example.com", participant.reload.email
     assert_equal "reconfirm_after@example.com", subscription.reload.email
   end
+
+  test "superadmins inherit admin permissions while retaining a distinct role" do
+    user = users(:one)
+    %w[regular editor admin superadmin].each do |role|
+      user.update!(role: role)
+      user.reload
+      assert_equal role, user.role
+      assert_equal role == "superadmin", user.superadmin?
+      assert_equal %w[admin superadmin].include?(role), user.admin?
+      assert_equal user.admin?, user.can_delete?
+      assert_equal role != "regular", user.can_create?
+      assert_equal role != "regular", user.can_edit?
+    end
+  end
 end

@@ -65,7 +65,8 @@ class User < ApplicationRecord
 
   validates :email, email_address: true, if: :devise_will_save_change_to_email?
 
-  ROLES = %w[regular editor admin].freeze
+  WEB_ASSIGNABLE_ROLES = %w[regular editor admin].freeze
+  ROLES = (WEB_ASSIGNABLE_ROLES + ["superadmin"]).freeze
 
   enum :role, ROLES.index_with(&:itself), validate: true, default: "regular"
 
@@ -103,6 +104,10 @@ class User < ApplicationRecord
 
   def display_name
     full_name.presence || email
+  end
+
+  def admin?
+    super || superadmin?
   end
 
   def can_create?

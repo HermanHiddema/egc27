@@ -872,4 +872,14 @@ end
     get admin_payment_path(payment)
     assert_redirected_to root_path
   end
+
+  test "superadmins retain access to manual payments they recorded" do
+    admin = users(:admin)
+    admin.superadmin!
+    sign_in admin
+    payment = payments(:manual_payment)
+    assert payment.admin_recorded?
+    get edit_admin_payment_path(payment)
+    assert_response :success
+  end
 end

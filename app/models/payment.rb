@@ -244,7 +244,7 @@ class Payment < ApplicationRecord
     return false unless manual?
 
     creator_id = Integer(versions.where(event: "create").order(:id).pick(:whodunnit).to_s, exception: false)
-    creator_id.present? && User.where(id: creator_id, role: "admin").exists?
+    creator_id.present? && User.find_by(id: creator_id)&.admin? == true
   end
 
   def unsuccessful?

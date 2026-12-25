@@ -1,6 +1,7 @@
 class UsersController < ApplicationController
   before_action :require_admin!
   before_action :set_user, only: [:edit, :update]
+  before_action :check_assignable_role, only: [:send_invitation, :update]
 
   # Roles that are highlighted by default (staff), since regular users are too
   # numerous to be useful in the default listing.
@@ -9,7 +10,10 @@ class UsersController < ApplicationController
   def index
     @role_filter = params[:role].presence_in(User::ROLES + ["all"])
 
-    @users = filtered_users.order(:email, :id)
+    @role_sort = params[:role_sort].presence_in(%w[asc desc])
+    @users = filtered_users
+    @users = @users.order(role: @role_sort) if @role_sort
+    @users = @users.order(:email, :id)
   end
 
   def edit
@@ -35,7 +39,7 @@ class UsersController < ApplicationController
   def update
     attributes = user_update_params
 
-    if @user == current_user && attributes["role"].present? && attributes["role"] != "admin"
+    if @user == current_user && attributes["role"].present? && attributes["role"] != @user.role
       @user.errors.add(:role, "cannot be changed for your own account.")
       render :edit, status: :unprocessable_entity
       return
@@ -54,6 +58,8 @@ class UsersController < ApplicationController
     case @role_filter
     when "all"
       User.all
+    when "admin"
+      User.where(role: [:admin, :superadmin])
     when *User::ROLES
       User.where(role: @role_filter)
     else
@@ -64,6 +70,13 @@ class UsersController < ApplicationController
 
   def set_user
     @user = User.find(params[:id])
+    # Editing credentials would allow taking over a console-managed account.
+    head :forbidden if @user.superadmin? && @user != current_user
+  end
+
+  def check_assignable_role
+    role = params.require(:user)[:role]
+    head :forbidden if role.present? && !User::WEB_ASSIGNABLE_ROLES.include?(role)
   end
 
   def user_params

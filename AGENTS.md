@@ -259,4 +259,4 @@ When the user expresses a new coding/UI/process preference in chat:
 
 - Label the Friends membership form badge preference ‘Display online and on my physical conference badge’.
 
-- Title the Friends section on the Sponsors page ‘Donors and Friend of DraGo’.
+- Title the Friends section on the Sponsors page ‘Donors and Friend of DraGo’.- In Admin Users, include Superadmins in the Admins filter and allow sorting by Role while preserving the filter.

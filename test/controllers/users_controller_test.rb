@@ -29,6 +29,25 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes emails, users(:editor).email
   end
 
+  test "Admins includes superadmins and role sorting preserves the filter" do
+    users(:one).superadmin!
+    sign_in users(:admin)
+    get users_path(role: "admin")
+    assert_equal [users(:admin).email, users(:one).email].sort, listed_emails
+
+    get css_select("thead a").first["href"]
+    assert_equal [users(:admin).email, users(:one).email], listed_emails
+    assert_select "th[aria-sort='ascending']"
+    assert_select "input[name='role_sort'][value='asc']"
+
+    get css_select("thead a").first["href"]
+    assert_equal [users(:one).email, users(:admin).email], listed_emails
+    assert_select "th[aria-sort='descending']"
+
+    get users_path(role: "superadmin")
+    assert_equal [users(:one).email], listed_emails
+  end
+
   test "index can show all roles" do
     sign_in users(:admin)
     get users_path(role: "all")
