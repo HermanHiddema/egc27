@@ -1,0 +1,111 @@
+require "test_helper"
+
+# == Schema Information
+#
+# Table name: product_adjustments
+#
+#  id                      :bigint           not null, primary key
+#  additional_charge_cents :integer          default(0), not null
+#  adjustment_type         :string           not null
+#  calculation_inputs      :jsonb            not null
+#  currency                :string           default("EUR"), not null
+#  effective_date          :date
+#  new_state               :jsonb            not null
+#  previous_state          :jsonb            not null
+#  reason                  :text
+#  refund_cents            :integer          default(0), not null
+#  sequence                :integer          not null
+#  settlement_references   :jsonb            not null
+#  status                  :string           not null
+#  created_at              :datetime         not null
+#  updated_at              :datetime         not null
+#  admin_id                :bigint
+#  product_id              :bigint           not null
+#
+# Indexes
+#
+#  index_product_adjustments_on_admin_id                 (admin_id)
+#  index_product_adjustments_on_product_id               (product_id)
+#  index_product_adjustments_on_product_id_and_sequence  (product_id,sequence) UNIQUE
+#  index_product_adjustments_one_pending_per_product     (product_id) UNIQUE WHERE (((adjustment_type)::text <> 'initial_state'::text) AND ((status)::text = 'pending'::text))
+#
+# Foreign Keys
+#
+#  fk_rails_...  (admin_id => users.id)
+#  fk_rails_...  (product_id => products.id)
+#
+class ProductAdjustmentTest < ActiveSupport::TestCase
+  setup do
+    @product = products(:two)
+    context = ProductInitialSnapshot.capture(order: @product.order, order_snapshot: PaymentOrderSnapshot.capture(@product.order))
+    snapshot = context.fetch(@product.id.to_s).merge("payment" => { "id" => payments(:paid_payment).id }, "snapshot_created_at" => Time.current.iso8601)
+    @initial = @product.product_adjustments.create!(adjustment_type: "initial_state", sequence: 0,
+      status: "applied", new_state: snapshot)
+  end
+
+  test "initial state is labeled and excluded from actual adjustments" do
+    assert_equal "Initial state", @initial.label
+    assert_empty @product.product_adjustments.actual_adjustments
+    assert_equal %w[initial_state change cancellation], ProductAdjustment::TYPES
+  end
+
+  test "initial and applied records are immutable through model and database" do
+    assert_not @initial.update(reason: "changed")
+    assert_not @initial.destroy
+    assert_raises(ActiveRecord::StatementInvalid) do
+      ProductAdjustment.transaction(requires_new: true) do
+        ProductAdjustment.where(id: @initial.id).update_all(reason: "changed")
+      end
+    end
+    pending = create_next
+    assert pending.update(status: "applied")
+    assert_not pending.update(reason: "changed")
+    assert_not pending.destroy
+  end
+
+  test "allocates sequences and permits only one pending adjustment" do
+    first = create_next
+    assert_equal 1, first.sequence
+    assert_equal "Adjustment 1", first.label
+    assert_not first.update(sequence: 4)
+    first.reload
+    assert_raises(ActiveRecord::RecordNotSaved) { create_next }
+    first.update!(status: "applied")
+    assert_equal 2, create_next.sequence
+  end
+
+  test "actual adjustments cannot skip sequence numbers" do
+    adjustment = @product.product_adjustments.new(sequence: 2, adjustment_type: "change", status: "applied",
+      admin: users(:admin), effective_date: Date.current)
+    assert_not adjustment.valid?
+    assert_includes adjustment.errors[:sequence], "must be the next sequence"
+  end
+
+  test "an unpaid product cannot receive an incomplete initial state" do
+    adjustment = ProductAdjustment.new(product: products(:one), sequence: 0, adjustment_type: "initial_state", status: "applied")
+    assert_not adjustment.valid?
+    assert_includes adjustment.errors[:product], "must belong to a paid order"
+    assert_includes adjustment.errors[:new_state], "must contain the original product, pricing and successful payment details"
+  end
+
+  test "validates type, sequence, and financial direction" do
+    invalid = @product.product_adjustments.new(sequence: 0, adjustment_type: "change", status: "pending",
+      admin: users(:admin), effective_date: Date.current)
+    assert_not invalid.valid?
+    invalid.sequence = 2
+    invalid.adjustment_type = "reinstatement"
+    assert_not invalid.valid?
+    invalid.adjustment_type = "change"
+    invalid.additional_charge_cents = 1
+    invalid.refund_cents = 1
+    assert_not invalid.valid?
+  end
+
+  private
+
+  def create_next
+    ProductAdjustment.create_next!(product: @product, adjustment_type: "change", status: "pending",
+      admin: users(:admin), effective_date: Date.current, previous_state: { "attendance" => "full" },
+      new_state: { "attendance" => "weekend" }, calculation_inputs: { "refund_percentage" => 50 })
+  end
+end

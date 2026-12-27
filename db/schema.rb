@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_000002) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_20_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -345,6 +345,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_000002) do
     t.date "payment_date"
     t.string "payment_method"
     t.string "provider", default: "mollie", null: false
+    t.jsonb "purchase_context"
     t.boolean "reconciliation_required", default: false, null: false
     t.string "reference"
     t.bigint "settlement_id"
@@ -364,6 +365,33 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_000002) do
     t.string "searchable_type", null: false
     t.datetime "updated_at", null: false
     t.index ["searchable_type", "searchable_id"], name: "index_pg_search_documents_on_searchable"
+  end
+
+  create_table "product_adjustments", force: :cascade do |t|
+    t.integer "additional_charge_cents", default: 0, null: false
+    t.string "adjustment_type", null: false
+    t.bigint "admin_id"
+    t.jsonb "calculation_inputs", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.string "currency", default: "EUR", null: false
+    t.date "effective_date"
+    t.jsonb "new_state", default: {}, null: false
+    t.jsonb "previous_state", default: {}, null: false
+    t.bigint "product_id", null: false
+    t.text "reason"
+    t.integer "refund_cents", default: 0, null: false
+    t.integer "sequence", null: false
+    t.jsonb "settlement_references", default: {}, null: false
+    t.string "status", null: false
+    t.datetime "updated_at", null: false
+    t.index ["admin_id"], name: "index_product_adjustments_on_admin_id"
+    t.index ["product_id", "sequence"], name: "index_product_adjustments_on_product_id_and_sequence", unique: true
+    t.index ["product_id"], name: "index_product_adjustments_on_product_id"
+    t.index ["product_id"], name: "index_product_adjustments_one_pending_per_product", unique: true, where: "(((adjustment_type)::text <> 'initial_state'::text) AND ((status)::text = 'pending'::text))"
+    t.check_constraint "additional_charge_cents >= 0 AND refund_cents >= 0 AND (additional_charge_cents = 0 OR refund_cents = 0)", name: "product_adjustments_amounts"
+    t.check_constraint "adjustment_type::text = 'initial_state'::text AND sequence = 0 AND status::text = 'applied'::text AND additional_charge_cents = 0 AND refund_cents = 0 OR (adjustment_type::text = ANY (ARRAY['change'::character varying, 'cancellation'::character varying]::text[])) AND sequence > 0", name: "product_adjustments_type_and_sequence"
+    t.check_constraint "currency::text = 'EUR'::text", name: "product_adjustments_currency"
+    t.check_constraint "status::text = ANY (ARRAY['pending'::character varying, 'applied'::character varying, 'abandoned'::character varying]::text[])", name: "product_adjustments_status"
   end
 
   create_table "products", force: :cascade do |t|
@@ -487,7 +515,25 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_000002) do
   add_foreign_key "participants", "users"
   add_foreign_key "payments", "orders"
   add_foreign_key "payments", "settlements"
+  add_foreign_key "product_adjustments", "products"
+  add_foreign_key "product_adjustments", "users", column: "admin_id"
   add_foreign_key "products", "orders"
   add_foreign_key "refunds", "payments", on_delete: :nullify
   add_foreign_key "refunds", "settlements"
+  # PostgreSQL trigger protecting applied product adjustments. The schema
+  # dumper extension retains it when Rails regenerates this file.
+  execute <<~SQL
+    CREATE OR REPLACE FUNCTION protect_applied_product_adjustments() RETURNS trigger AS $$
+    BEGIN
+      IF OLD.status = 'applied' THEN
+        RAISE EXCEPTION 'Applied product adjustments are immutable';
+      END IF;
+      IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+      RETURN NEW;
+    END;
+    $$ LANGUAGE plpgsql;
+    CREATE TRIGGER protect_applied_product_adjustments
+    BEFORE UPDATE OR DELETE ON product_adjustments
+    FOR EACH ROW EXECUTE FUNCTION protect_applied_product_adjustments();
+  SQL
 end

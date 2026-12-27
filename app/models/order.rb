@@ -198,6 +198,8 @@ class Order < ApplicationRecord
       raise Payment::ReconciliationRequired, "Payment snapshot is missing; reconciliation is required."
     end
 
+    ProductInitialSnapshot.finalize!(payment)
+
     return if submitted? # Legacy unpaid submitted Orders remain supported until backfill.
 
     @submitting = true
