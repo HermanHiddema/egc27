@@ -329,6 +329,9 @@ end
     assert_equal "Alicia", participant.first_name
     assert_equal "Rotterdam Go Club", participant.club
     assert_equal "alice@example.org", participant.email
+    version = participant.versions.where(event: "update").last
+    assert_equal users(:admin).id.to_s, version.whodunnit
+    assert_equal ["Alice", "Alicia"], version.changeset.fetch("first_name")
   end
 
   test "admin changing the egd pin queues an EGD sync for the participant" do

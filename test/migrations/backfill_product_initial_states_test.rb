@@ -87,6 +87,47 @@ class BackfillProductInitialStatesTest < ActiveSupport::TestCase
     assert_equal false, @participant.reload.first_week
   end
 
+  test "uses participant history for a legacy ticket with an inherited edit timestamp" do
+    Payment.where(id: @payment_id).update_all(order_snapshot: nil)
+    ticket = @participant.participant_tickets.sole
+    edited_at = @paid_at + 1.hour
+    travel_to edited_at do
+      @participant.update!(age_group: "12-17")
+      ticket.update_column(:updated_at, @participant.updated_at)
+    end
+
+    BackfillProductInitialStates.new.migrate(:up)
+
+    initial = ticket.product.product_adjustments.sole.new_state
+    assert_equal @participant.id, initial.dig("original_state", "participant_id")
+    assert_equal "18-49", initial.dig("original_state", "age_group")
+    assert_equal "12-17", @participant.reload.age_group
+  end
+
+  test "uses the historical product prices when a legacy mixed order matches the paid amount" do
+    Payment.where(id: @payment_id).update_all(order_snapshot: nil)
+    product = @donation.product
+    old_attributes = product.attributes
+    product.update_columns(price_cents: 2_700, updated_at: @paid_at + 1.hour)
+    PaperTrail::Version.create!(item_type: "Product", item_id: product.id, event: "update",
+      object: old_attributes.to_yaml, created_at: @paid_at + 1.hour)
+
+    BackfillProductInitialStates.new.migrate(:up)
+
+    historical_prices = ProductAdjustment.where(product_id: @order.products.select(:id)).pluck(:new_state)
+      .to_h { |state| [state.fetch("product_id"), state.fetch("price_cents")] }
+    assert_equal @snapshot.fetch("products").to_h { |line| [line.fetch("id"), line.fetch("price_cents")] }, historical_prices
+    assert_equal 2_700, product.reload.price_cents
+  end
+
+  test "rejects a legacy mixed order when its historical prices do not match the payment" do
+    Payment.where(id: @payment_id).update_all(order_snapshot: nil, amount_cents: @order.total_cents + 1)
+
+    error = assert_raises(RuntimeError) { BackfillProductInitialStates.new.migrate(:up) }
+    assert_match(/Product #{@donation.product.id}: historical product prices do not add up to paid amount/, error.message)
+    assert_empty ProductAdjustment.where(product_id: @order.products.select(:id))
+  end
+
   test "reports uncertain product and rolls back all snapshots" do
     broken = @snapshot.deep_dup
     broken.fetch("products").find { |line| line["type"] == "FriendMembership" }.fetch("details").delete("benefits_version")

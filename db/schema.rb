@@ -520,10 +520,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_000001) do
   add_foreign_key "products", "orders"
   add_foreign_key "refunds", "payments", on_delete: :nullify
   add_foreign_key "refunds", "settlements"
-  # PostgreSQL trigger protecting applied product adjustments. The schema
-  # dumper extension retains it when Rails regenerates this file.
-  execute <<~SQL
-    CREATE OR REPLACE FUNCTION protect_applied_product_adjustments() RETURNS trigger AS $$
+  # PostgreSQL trigger protecting applied product adjustments.
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.protect_applied_product_adjustments()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
     BEGIN
       IF OLD.status = 'applied' THEN
         RAISE EXCEPTION 'Applied product adjustments are immutable';
@@ -531,9 +533,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_000001) do
       IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
       RETURN NEW;
     END;
-    $$ LANGUAGE plpgsql;
-    CREATE TRIGGER protect_applied_product_adjustments
-    BEFORE UPDATE OR DELETE ON product_adjustments
-    FOR EACH ROW EXECUTE FUNCTION protect_applied_product_adjustments();
+    $function$;
+    CREATE TRIGGER protect_applied_product_adjustments BEFORE DELETE OR UPDATE ON public.product_adjustments FOR EACH ROW EXECUTE FUNCTION protect_applied_product_adjustments();
   SQL
 end

@@ -2,6 +2,7 @@
 # readers. Never replace them with application models or current price tables.
 class BackfillProductInitialStates < ActiveRecord::Migration[8.1]
   class Product < ActiveRecord::Base; self.table_name = "products"; end
+  class Order < ActiveRecord::Base; self.table_name = "orders"; end
   class Payment < ActiveRecord::Base; self.table_name = "payments"; end
   class Adjustment < ActiveRecord::Base; self.table_name = "product_adjustments"; end
   class Version < ActiveRecord::Base; self.table_name = "versions"; end
@@ -31,18 +32,26 @@ class BackfillProductInitialStates < ActiveRecord::Migration[8.1]
     # The deploy must also pause payment writes until the new release is active.
     execute "LOCK TABLE payments, products, participant_tickets, participants, hostel_bookings, donations, friend_memberships IN SHARE ROW EXCLUSIVE MODE"
     problems = []
-    Product.where(order_id: Payment.where(status: "paid").select(:order_id)).find_each do |product|
-      next if Adjustment.exists?(product_id: product.id, sequence: 0, adjustment_type: "initial_state")
+    Order.where(id: Payment.where(status: "paid").select(:order_id)).find_each do |order|
+      products = Product.where(order_id: order.id).order(:id).to_a
+      existing_ids = Adjustment.where(product_id: products.map(&:id), sequence: 0, adjustment_type: "initial_state").pluck(:product_id).to_set
+      legacy_prices = nil
+      payments = Payment.where(order_id: order.id, status: "paid").to_a
 
-      begin
-        payments = Payment.where(order_id: product.order_id, status: "paid").order(:created_at, :id).to_a
-        raise "multiple successful payments" unless payments.one?
-        payment = payments.first
-        snapshot = snapshot_for(product, payment)
-        Adjustment.create!(product_id: product.id, sequence: 0, adjustment_type: "initial_state", status: "applied",
-          new_state: snapshot, currency: "EUR", additional_charge_cents: 0, refund_cents: 0)
-      rescue ActiveRecord::RecordNotFound, ArgumentError, KeyError, TypeError, NoMethodError, Psych::Exception, RuntimeError => e
-        problems << "Product #{product.id}: #{e.message}"
+      products.each do |product|
+        next if existing_ids.include?(product.id)
+
+        begin
+          raise "multiple successful payments" unless payments.one?
+          payment = payments.first
+          lines = payment.order_snapshot&.fetch("products", nil)
+          legacy_prices ||= reconciled_product_prices(products, payment) unless lines
+          snapshot = snapshot_for(product, payment, lines, legacy_prices)
+          Adjustment.create!(product_id: product.id, sequence: 0, adjustment_type: "initial_state", status: "applied",
+            new_state: snapshot, currency: "EUR", additional_charge_cents: 0, refund_cents: 0)
+        rescue ActiveRecord::RecordNotFound, ArgumentError, KeyError, TypeError, NoMethodError, Psych::Exception, RuntimeError => e
+          problems << "Product #{product.id}: #{e.message}"
+        end
       end
     end
     raise "Cannot backfill initial product states:\n#{problems.join("\n")}" if problems.any?
@@ -54,12 +63,28 @@ class BackfillProductInitialStates < ActiveRecord::Migration[8.1]
 
   private
 
-  def snapshot_for(product, payment)
+  def reconciled_product_prices(products, payment)
+    prices = products.to_h do |product|
+      historical = state_at(product, "Product", payment.created_at)
+      unless historical.values_at("order_id", "productable_type", "productable_id") ==
+          [product.order_id, product.productable_type, product.productable_id]
+        raise "Product #{product.id} identity differs from its purchase history"
+      end
+
+      price = historical.fetch("price_cents")
+      raise "Product #{product.id} has an invalid historical price" unless price.is_a?(Integer) && price.positive?
+
+      [product.id, price]
+    end
+    raise "historical product prices do not add up to paid amount" unless prices.values.sum == payment.amount_cents
+
+    prices
+  end
+
+  def snapshot_for(product, payment, lines, legacy_prices)
     at = payment.created_at
-    order_snapshot = payment.order_snapshot
-    lines = order_snapshot.is_a?(Hash) ? order_snapshot["products"] : nil
     if lines
-      raise "payment currency is not EUR" unless order_snapshot["currency"] == "EUR"
+      raise "payment currency is not EUR" unless payment.order_snapshot["currency"] == "EUR"
       raise "payment lines do not add up to paid amount" unless lines.sum { |line| Integer(line.fetch("price_cents")) } == payment.amount_cents
       line = lines.find { |entry| entry["id"] == product.id }
       raise "product missing from payment snapshot" unless line
@@ -67,11 +92,7 @@ class BackfillProductInitialStates < ActiveRecord::Migration[8.1]
       price = Integer(line.fetch("price_cents"))
       details = line.fetch("details")
     else
-      historical_product = state_at(product, "Product", at)
-      price = historical_product.fetch("price_cents")
-      # An amount can be attributed without a line snapshot only for a
-      # single-product order and only when it matches the successful payment.
-      raise "missing product-level payment amounts" unless Product.where(order_id: product.order_id).count == 1 && price == payment.amount_cents
+      price = legacy_prices.fetch(product.id)
       details = nil
     end
     raise "invalid original price" unless price.is_a?(Integer) && price.positive?
@@ -92,7 +113,13 @@ class BackfillProductInitialStates < ActiveRecord::Migration[8.1]
       participant_id = if details
         details.fetch("participant_id")
       else
-        state_at(Ticket.find(product.productable_id), "ParticipantTicket", at).fetch("participant_id")
+        ticket = Ticket.find(product.productable_id)
+        raise "ParticipantTicket created after payment" if ticket.created_at > at
+
+        # A ticket belongs to the same participant for its lifetime. The legacy
+        # migration copied the participant's timestamps onto the ticket, so its
+        # updated_at cannot establish when attendance or age changed.
+        ticket.participant_id
       end
       attendance = details ? details.fetch("attendance") : state_at(Participant.find(participant_id), "Participant", at)
       option = OPTIONS.fetch(attendance.values_at("first_week", "weekend", "second_week"))
