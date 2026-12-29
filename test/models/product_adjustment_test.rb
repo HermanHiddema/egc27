@@ -82,8 +82,8 @@ class ProductAdjustmentTest < ActiveSupport::TestCase
     change.reload.update!(status: "applied")
 
     cancellation = ProductAdjustment.create_next!(product: @product, adjustment_type: "cancellation", status: "pending",
-      admin: users(:admin), effective_date: Date.current, previous_state: change.new_state)
-    assert_equal change.new_state, cancellation.previous_state
+      admin: users(:admin), effective_date: Date.current, previous_state: change.new_state.merge("canceled" => false))
+    assert_equal change.new_state.fetch("product_properties"), cancellation.previous_state.fetch("product_properties")
     assert_not cancellation.update(new_state: { "product_properties" => {}, "order_id" => @product.order_id })
   end
 
@@ -101,17 +101,46 @@ class ProductAdjustmentTest < ActiveSupport::TestCase
       new_state: { product_properties: before_properties.merge("attendance_option" => "all_events") })
   end
 
-  test "an applied cancellation requires a before snapshot and permits an empty after snapshot" do
+  test "an applied cancellation requires matching product properties and explicit cancellation flags" do
     pending = ProductAdjustment.create_next!(product: @product, adjustment_type: "cancellation", status: "pending",
       admin: users(:admin), effective_date: Date.current)
+    properties = @initial.new_state.fetch("product_properties")
+    before_state = { product_properties: properties, canceled: false }
+    after_state = { product_properties: properties, canceled: true }
 
     assert_not pending.update(status: "applied")
     assert pending.errors[:previous_state].present?
-    assert_empty pending.errors[:new_state]
+    assert pending.errors[:new_state].present?
 
-    assert pending.reload.update(status: "applied",
-      previous_state: { product_properties: @initial.new_state.fetch("product_properties") })
-    assert_equal({}, pending.reload.new_state)
+    assert_not pending.update(status: "applied", previous_state: before_state.except(:canceled), new_state: after_state.merge(canceled: "true"))
+    assert_includes pending.errors[:previous_state], "must explicitly record that the product was not canceled"
+    assert_includes pending.errors[:new_state], "must explicitly record that the product is canceled"
+    assert_not pending.update(status: "applied", previous_state: before_state,
+      new_state: after_state.merge(product_properties: properties.merge("attendance_option" => "all_events")))
+    assert_includes pending.errors[:new_state], "must preserve the product properties from the previous state"
+
+    assert pending.reload.update(status: "applied", previous_state: before_state, new_state: after_state)
+    pending.reload
+    assert_equal false, pending.previous_state.fetch("canceled")
+    assert_equal true, pending.new_state.fetch("canceled")
+    assert_equal properties, pending.new_state.fetch("product_properties")
+  end
+
+  test "an abandoned change cannot be reopened after a later cancellation" do
+    change = create_next
+    change.update!(status: "abandoned")
+    properties = @initial.new_state.fetch("product_properties")
+    cancellation = ProductAdjustment.create_next!(product: @product, adjustment_type: "cancellation", status: "applied",
+      admin: users(:admin), effective_date: Date.current,
+      previous_state: { product_properties: properties, canceled: false },
+      new_state: { product_properties: properties, canceled: true })
+    assert_equal 2, cancellation.sequence
+
+    %w[pending applied].each do |status|
+      assert_not change.reload.update(status:)
+      assert_includes change.errors[:status], "cannot change after an adjustment is abandoned"
+      assert_equal "abandoned", change.reload.status
+    end
   end
 
   test "actual adjustments cannot skip sequence numbers" do

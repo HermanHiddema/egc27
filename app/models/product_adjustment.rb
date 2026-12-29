@@ -122,15 +122,31 @@ class ProductAdjustment < ApplicationRecord
   def applied_state_snapshots
     return unless status == "applied" && !initial_state?
 
-    require_product_properties(:previous_state)
-    require_product_properties(:new_state) if adjustment_type == "change"
+    before_properties = require_product_properties(:previous_state)
+    after_properties = require_product_properties(:new_state)
+    return unless adjustment_type == "cancellation"
+
+    validate_cancellation_snapshots
+    if before_properties && after_properties && !before_properties.eql?(after_properties)
+      errors.add(:new_state, "must preserve the product properties from the previous state")
+    end
   end
 
   def require_product_properties(attribute)
     state = self[attribute]
     properties = state["product_properties"] if state.is_a?(Hash)
-    unless properties.is_a?(Hash) && properties.present?
-      errors.add(attribute, "must contain product properties for an applied adjustment")
+    return properties if properties.is_a?(Hash) && properties.present?
+
+    errors.add(attribute, "must contain product properties for an applied adjustment")
+    nil
+  end
+
+  def validate_cancellation_snapshots
+    unless previous_state.is_a?(Hash) && previous_state["canceled"] == false
+      errors.add(:previous_state, "must explicitly record that the product was not canceled")
+    end
+    unless new_state.is_a?(Hash) && new_state["canceled"] == true
+      errors.add(:new_state, "must explicitly record that the product is canceled")
     end
   end
 
