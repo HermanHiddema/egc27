@@ -151,6 +151,9 @@ class ProductAdjustment < ApplicationRecord
     if will_save_change_to_product_id? || will_save_change_to_sequence? || will_save_change_to_adjustment_type?
       errors.add(:base, "Adjustment identity cannot be changed")
     end
+    if status_in_database == "abandoned" && will_save_change_to_status?
+      errors.add(:status, "cannot change after an adjustment is abandoned")
+    end
   end
 
   def admin_has_privileges
