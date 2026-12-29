@@ -178,7 +178,13 @@ class BackfillProductInitialStates < ActiveRecord::Migration[8.1]
     end
     if paid
       later = versions.find { |version| ([version.created_at, version.id] <=> [paid.created_at, paid.id]) == 1 && version.object.present? }
-      later ? load_yaml(later.object) : payment.attributes
+      return payment.attributes unless later
+
+      attributes = load_yaml(later.object)
+      # Versions written before AddPaymentDateToPayments omit the key. Use
+      # the same backfill rule as that migration for these older audit objects.
+      attributes["payment_date"] = payment.created_at.utc.to_date unless attributes.key?("payment_date")
+      attributes
     elsif payment.updated_at <= payment.created_at
       payment.attributes
     else

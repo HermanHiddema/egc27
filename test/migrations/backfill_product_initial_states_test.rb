@@ -73,6 +73,37 @@ class BackfillProductInitialStatesTest < ActiveSupport::TestCase
     assert_equal 4, ProductAdjustment.where(product_id: @order.products.select(:id), sequence: 0).count
   end
 
+  test "recovers the payment date from creation time when the audit object predates the column" do
+    payment = payments(:paid_payment)
+    ticket = participant_tickets(:two)
+    created_at = Time.utc(2026, 8, 24, 23, 55)
+    paid_at = created_at + 10.minutes
+    [products(:two), ticket, ticket.participant].each do |record|
+      record.update_columns(created_at: created_at - 1.day, updated_at: created_at - 1.day)
+    end
+    payment.update_columns(status: "paid", created_at:, updated_at: paid_at + 1.day,
+      payment_date: Date.new(2026, 10, 25), reference: "edited later")
+    historical = payment.attributes.except("payment_date").merge("reference" => "original")
+    record_payment_history(payment.id, paid_at, historical)
+
+    BackfillProductInitialStates.new.migrate(:up)
+
+    saved_payment = products(:two).product_adjustments.sole.new_state.fetch("payment")
+    assert_equal "2026-08-24", saved_payment.fetch("date")
+    assert_equal "original", saved_payment.fetch("reference")
+    assert_equal Date.new(2026, 10, 25), payment.reload.payment_date
+  end
+
+  test "rejects an audit object with an explicitly blank payment date" do
+    historical = Payment.find(@payment_id).attributes.merge("payment_date" => nil)
+    record_payment_history(@payment_id, @paid_at, historical)
+
+    error = assert_raises(RuntimeError) { BackfillProductInitialStates.new.migrate(:up) }
+
+    assert_includes error.message, "successful payment date is missing"
+    assert_empty ProductAdjustment.where(product_id: @order.products.select(:id))
+  end
+
   test "uses audit history when recognition preference changed after payment" do
     old_state = @donation.attributes
     @donation.update_columns(show_in_sponsor_list: false, updated_at: @paid_at + 1.hour)
@@ -141,5 +172,14 @@ class BackfillProductInitialStatesTest < ActiveSupport::TestCase
     end
     assert_match(/Product #{@membership.product.id}: membership details differ/, error.message)
     assert_equal 0, ProductAdjustment.where(product_id: @order.products.select(:id)).count
+  end
+
+  private
+
+  def record_payment_history(payment_id, paid_at, historical)
+    PaperTrail::Version.create!(item_type: "Payment", item_id: payment_id, event: "update",
+      object_changes: { "status" => %w[open paid] }.to_yaml, created_at: paid_at)
+    PaperTrail::Version.create!(item_type: "Payment", item_id: payment_id, event: "update",
+      object: historical.to_yaml, created_at: paid_at + 1.hour)
   end
 end

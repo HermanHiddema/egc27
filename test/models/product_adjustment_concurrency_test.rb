@@ -12,6 +12,9 @@ class ProductAdjustmentConcurrencyTest < ActiveSupport::TestCase
     context = ProductInitialSnapshot.capture(order: product.order, order_snapshot: PaymentOrderSnapshot.capture(product.order))
     snapshot = context.fetch(@product_id.to_s).merge("payment" => { "id" => payments(:paid_payment).id }, "snapshot_created_at" => Time.current.iso8601)
     ProductAdjustment.create!(product_id: @product_id, sequence: 0, adjustment_type: "initial_state", status: "applied", new_state: snapshot)
+    properties = snapshot.fetch("product_properties")
+    @previous_state = { product_properties: properties }
+    @new_state = { product_properties: properties.merge("attendance_option" => "all_events") }
   end
 
   teardown do
@@ -32,7 +35,8 @@ class ProductAdjustmentConcurrencyTest < ActiveSupport::TestCase
           ready << true
           start.pop
           adjustment = ProductAdjustment.create_next!(product: Product.find(@product_id), adjustment_type: "change",
-            status: "applied", admin: User.find(@admin_id), effective_date: Date.current)
+            status: "applied", admin: User.find(@admin_id), effective_date: Date.current,
+            previous_state: @previous_state, new_state: @new_state)
           results << adjustment.sequence
         rescue StandardError => e
           results << e

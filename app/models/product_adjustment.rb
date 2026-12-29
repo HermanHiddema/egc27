@@ -50,6 +50,7 @@ class ProductAdjustment < ApplicationRecord
   validates :effective_date, :admin, presence: true, unless: :initial_state?
   validate :valid_initial_state
   validate :state_shape
+  validate :applied_state_snapshots
   validate :initial_purchase_is_paid, if: :initial_state?
   validate :initial_snapshot_is_complete, if: :initial_state?
   validate :next_sequence_and_no_pending, on: :create, unless: :initial_state?
@@ -115,6 +116,21 @@ class ProductAdjustment < ApplicationRecord
       if !state.is_a?(Hash) || !state["product_properties"].is_a?(Hash) || state.keys.intersect?(%w[product_id order_id original_state])
         errors.add(attribute, "must wrap product properties and omit redundant Product and Order IDs")
       end
+    end
+  end
+
+  def applied_state_snapshots
+    return unless status == "applied" && !initial_state?
+
+    require_product_properties(:previous_state)
+    require_product_properties(:new_state) if adjustment_type == "change"
+  end
+
+  def require_product_properties(attribute)
+    state = self[attribute]
+    properties = state["product_properties"] if state.is_a?(Hash)
+    unless properties.is_a?(Hash) && properties.present?
+      errors.add(attribute, "must contain product properties for an applied adjustment")
     end
   end
 

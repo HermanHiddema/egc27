@@ -87,8 +87,35 @@ class ProductAdjustmentTest < ActiveSupport::TestCase
     assert_not cancellation.update(new_state: { "product_properties" => {}, "order_id" => @product.order_id })
   end
 
+  test "an applied change requires nonempty before and after snapshots" do
+    pending = ProductAdjustment.create_next!(product: @product, adjustment_type: "change", status: "pending",
+      admin: users(:admin), effective_date: Date.current, new_state: { product_properties: {} })
+
+    assert_not pending.update(status: "applied")
+    assert pending.errors[:previous_state].present?
+    assert pending.errors[:new_state].present?
+    assert_equal "pending", pending.reload.status
+
+    before_properties = @initial.new_state.fetch("product_properties")
+    assert pending.update(status: "applied", previous_state: { product_properties: before_properties },
+      new_state: { product_properties: before_properties.merge("attendance_option" => "all_events") })
+  end
+
+  test "an applied cancellation requires a before snapshot and permits an empty after snapshot" do
+    pending = ProductAdjustment.create_next!(product: @product, adjustment_type: "cancellation", status: "pending",
+      admin: users(:admin), effective_date: Date.current)
+
+    assert_not pending.update(status: "applied")
+    assert pending.errors[:previous_state].present?
+    assert_empty pending.errors[:new_state]
+
+    assert pending.reload.update(status: "applied",
+      previous_state: { product_properties: @initial.new_state.fetch("product_properties") })
+    assert_equal({}, pending.reload.new_state)
+  end
+
   test "actual adjustments cannot skip sequence numbers" do
-    adjustment = @product.product_adjustments.new(sequence: 2, adjustment_type: "change", status: "applied",
+    adjustment = @product.product_adjustments.new(sequence: 2, adjustment_type: "change", status: "pending",
       admin: users(:admin), effective_date: Date.current)
     assert_not adjustment.valid?
     assert_includes adjustment.errors[:sequence], "must be the next sequence"
