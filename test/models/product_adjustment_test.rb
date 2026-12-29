@@ -74,6 +74,19 @@ class ProductAdjustmentTest < ActiveSupport::TestCase
     assert_equal 2, create_next.sequence
   end
 
+  test "changes and cancellations use product properties without duplicating associations" do
+    change = create_next
+    assert_equal "all_events", change.reload.previous_state.dig("product_properties", "attendance_option")
+    assert_equal "weekend_only", change.new_state.dig("product_properties", "attendance_option")
+    assert_not change.update(previous_state: change.previous_state.merge("product_id" => @product.id))
+    change.reload.update!(status: "applied")
+
+    cancellation = ProductAdjustment.create_next!(product: @product, adjustment_type: "cancellation", status: "pending",
+      admin: users(:admin), effective_date: Date.current, previous_state: change.new_state)
+    assert_equal change.new_state, cancellation.previous_state
+    assert_not cancellation.update(new_state: { "product_properties" => {}, "order_id" => @product.order_id })
+  end
+
   test "actual adjustments cannot skip sequence numbers" do
     adjustment = @product.product_adjustments.new(sequence: 2, adjustment_type: "change", status: "applied",
       admin: users(:admin), effective_date: Date.current)
@@ -105,7 +118,9 @@ class ProductAdjustmentTest < ActiveSupport::TestCase
 
   def create_next
     ProductAdjustment.create_next!(product: @product, adjustment_type: "change", status: "pending",
-      admin: users(:admin), effective_date: Date.current, previous_state: { "attendance" => "full" },
-      new_state: { "attendance" => "weekend" }, calculation_inputs: { "refund_percentage" => 50 })
+      admin: users(:admin), effective_date: Date.current,
+      previous_state: { product_properties: { attendance_option: "all_events" } },
+      new_state: { product_properties: { attendance_option: "weekend_only" } },
+      calculation_inputs: { "refund_percentage" => 50 })
   end
 end

@@ -3,7 +3,7 @@ require "test_helper"
 class ProductAdjustmentCalculatorTest < ActiveSupport::TestCase
   def ticket_snapshot
     { product_type: "ParticipantTicket", currency: "EUR", price_cents: 16000,
-      original_state: { age_group: "18-49", attendance_option: "first_week_plus_weekend" },
+      product_properties: { age_group: "18-49", attendance_option: "first_week_plus_weekend" },
       pricing_basis: { ticket_prices_cents: { all_events: 22000, first_week_plus_weekend: 16000,
         weekend_only: 6000, weekend_plus_second_week: 16000 } } }
   end
@@ -19,6 +19,18 @@ class ProductAdjustmentCalculatorTest < ActiveSupport::TestCase
     down = ProductAdjustmentCalculator.call(snapshot: ticket_snapshot, current_state: ticket("all_events"),
       new_state: ticket("first_week_plus_weekend"), effective_date: Date.new(2027, 3, 15), paid_adjustments_cents: 6000)
     assert_equal 3000, down.refund_cents
+  end
+
+  test "an immutable legacy snapshot works with the new adjustment state format" do
+    snapshot = ticket_snapshot
+    snapshot[:original_state] = snapshot.delete(:product_properties)
+
+    result = ProductAdjustmentCalculator.call(snapshot:,
+      current_state: { product_properties: ticket("first_week_plus_weekend") },
+      new_state: { product_properties: ticket("all_events") },
+      effective_date: Date.new(2027, 1, 30))
+
+    assert_equal 6000, result.additional_charge_cents
   end
 
   test "refunds never exceed paid contributions after earlier refunds" do
@@ -40,7 +52,7 @@ class ProductAdjustmentCalculatorTest < ActiveSupport::TestCase
     state = { arrival_date: "2027-07-24", departure_date: "2027-07-26", breakfasts: 1,
       single_rooms: 1, double_rooms: 0, six_person_rooms: 0, mixed_dorm_beds: 0, female_dorm_beds: 0 }
     snapshot = { product_type: "HostelBooking", currency: "EUR", price_cents: 15770,
-      original_state: state,
+      product_properties: state,
       pricing_basis: { room_prices_cents: { single_rooms: 6900, double_rooms: 7900, six_person_rooms: 16500,
         mixed_dorm_beds: 2900, female_dorm_beds: 2900 }, breakfast_price_cents: 985 } }
     result = ProductAdjustmentCalculator.call(snapshot:, current_state: state,
@@ -55,7 +67,7 @@ class ProductAdjustmentCalculatorTest < ActiveSupport::TestCase
   test "hostel breakfast changes use the preserved per-night breakfast rate" do
     state = { arrival_date: "2027-07-24", departure_date: "2027-07-26", breakfasts: 0,
       single_rooms: 1, double_rooms: 0, six_person_rooms: 0, mixed_dorm_beds: 0, female_dorm_beds: 0 }
-    snapshot = { product_type: "HostelBooking", currency: "EUR", price_cents: 13800, original_state: state,
+    snapshot = { product_type: "HostelBooking", currency: "EUR", price_cents: 13800, product_properties: state,
       pricing_basis: { room_prices_cents: { single_rooms: 6900, double_rooms: 7900, six_person_rooms: 16500,
         mixed_dorm_beds: 2900, female_dorm_beds: 2900 }, breakfast_price_cents: 985 } }
     result = ProductAdjustmentCalculator.call(snapshot:, current_state: state,
@@ -105,7 +117,7 @@ class ProductAdjustmentCalculatorTest < ActiveSupport::TestCase
   test "rejects a changed original room quantity even on cancellation" do
     state = { arrival_date: "2027-07-24", departure_date: "2027-07-26", breakfasts: 0,
       single_rooms: 1, double_rooms: 0, six_person_rooms: 0, mixed_dorm_beds: 0, female_dorm_beds: 0 }
-    snapshot = { product_type: "HostelBooking", currency: "EUR", price_cents: 13800, original_state: state,
+    snapshot = { product_type: "HostelBooking", currency: "EUR", price_cents: 13800, product_properties: state,
       pricing_basis: { room_prices_cents: { single_rooms: 6900, double_rooms: 7900, six_person_rooms: 16500,
         mixed_dorm_beds: 2900, female_dorm_beds: 2900 }, breakfast_price_cents: 985 } }
     assert_raises(ArgumentError) do

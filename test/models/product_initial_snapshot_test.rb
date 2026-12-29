@@ -29,15 +29,16 @@ class ProductInitialSnapshotTest < ActiveSupport::TestCase
       provider: "manual", payment_method: "cash", payment_date: Date.current)
     snapshots = @order.products.includes(:product_adjustments).to_h { |product| [product.productable_type, product.product_adjustments.sole.new_state] }
     assert_equal %w[Donation FriendMembership HostelBooking ParticipantTicket], snapshots.keys.sort
+    snapshots.each_value { |state| assert_empty state.keys & %w[product_id order_id original_state] }
     assert_equal payment.id, snapshots.fetch("Donation").dig("payment", "id")
-    assert_equal true, snapshots.fetch("Donation").dig("original_state", "show_in_sponsor_list")
-    assert_equal true, snapshots.fetch("FriendMembership").dig("original_state", "show_badge")
-    assert_equal membership.benefits_version, snapshots.fetch("FriendMembership").dig("original_state", "benefits_version")
+    assert_equal true, snapshots.fetch("Donation").dig("product_properties", "show_in_sponsor_list")
+    assert_equal true, snapshots.fetch("FriendMembership").dig("product_properties", "show_badge")
+    assert_equal membership.benefits_version, snapshots.fetch("FriendMembership").dig("product_properties", "benefits_version")
     assert_equal booking.single_room_price_cents, snapshots.fetch("HostelBooking").dig("pricing_basis", "room_prices_cents", "single_rooms")
-    assert_equal @participant.id, snapshots.fetch("ParticipantTicket").dig("original_state", "participant_id")
+    assert_equal @participant.id, snapshots.fetch("ParticipantTicket").dig("product_properties", "participant_id")
     donation.update!(show_in_sponsor_list: false)
     payment.update!(reference: "Changed later")
-    assert_equal true, donation.product.product_adjustments.sole.new_state.dig("original_state", "show_in_sponsor_list")
+    assert_equal true, donation.product.product_adjustments.sole.new_state.dig("product_properties", "show_in_sponsor_list")
     assert_nil donation.product.product_adjustments.sole.new_state.dig("payment", "reference")
   end
 
@@ -64,5 +65,23 @@ class ProductInitialSnapshotTest < ActiveSupport::TestCase
     assert payment.reload.reconciliation_required?
     assert_equal "open", payment.status
     assert_empty payment.order.products.first.product_adjustments
+  end
+
+  test "an in-flight payment with old purchase context finalizes in the new format" do
+    payment = payments(:open_payment)
+    product = payment.order.products.sole
+    context = payment.purchase_context
+    state = context.fetch(product.id.to_s)
+    state["original_state"] = state.delete("product_properties")
+    state["order_id"] = product.order_id
+    state["product_id"] = product.id
+    payment.update_column(:purchase_context, context)
+
+    payment.sync_from_mollie!(OpenStruct.new(status: "paid"))
+
+    assert payment.reload.paid?
+    snapshot = product.product_adjustments.sole.new_state
+    assert_equal state["original_state"], snapshot["product_properties"]
+    assert_empty snapshot.keys & %w[product_id order_id original_state]
   end
 end

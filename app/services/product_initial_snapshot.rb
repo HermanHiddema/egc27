@@ -25,6 +25,10 @@ class ProductInitialSnapshot
 
   def self.capture_product(product, line)
     type = line.fetch("type")
+    unless type == product.productable_type && line.fetch("item_id") == product.productable_id
+      raise ArgumentError, "Product #{product.id}: checkout product identity differs"
+    end
+
     details = line.fetch("details")
     basis = {}
     state = case type
@@ -55,9 +59,9 @@ class ProductInitialSnapshot
     else
       raise ArgumentError, "Product #{product.id}: unsupported type"
     end
-    snapshot = { "product_id" => product.id, "product_type" => type, "productable_id" => line.fetch("item_id"),
-      "order_id" => product.order_id, "price_cents" => line.fetch("price_cents"), "currency" => "EUR",
-      "original_state" => state, "pricing_basis" => basis }.as_json
+    snapshot = { "product_type" => type, "productable_id" => product.productable_id,
+      "price_cents" => line.fetch("price_cents"), "currency" => "EUR",
+      "product_properties" => state, "pricing_basis" => basis }.as_json
     if type.in?(%w[ParticipantTicket HostelBooking])
       ProductAdjustmentCalculator.call(snapshot:, current_state: state, new_state: nil, effective_date: Date.new(2027, 1, 1))
     end
@@ -73,7 +77,13 @@ class ProductInitialSnapshot
     payment.order.products.order(:id).each do |product|
       next if product.product_adjustments.exists?(sequence: 0, adjustment_type: "initial_state")
 
-      snapshot = context.fetch(product.id.to_s).merge(
+      captured = context.fetch(product.id.to_s)
+      # Payments already in flight can still carry the previous snapshot format.
+      if captured.fetch("product_id", product.id) != product.id || captured.fetch("order_id", product.order_id) != product.order_id
+        raise UncertainPurchase, "Payment #{payment.id}: purchase context identity differs"
+      end
+      snapshot = captured.except("product_id", "order_id", "original_state").merge(
+        "product_properties" => captured.fetch("product_properties") { captured.fetch("original_state") },
         "payment" => { "id" => payment.id, "provider" => payment.provider, "reference" => payment.reference,
           "mollie_payment_id" => payment.mollie_payment_id, "date" => payment.payment_date&.iso8601,
           "paid_recorded_at" => Time.current.iso8601(6) },

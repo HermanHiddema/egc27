@@ -19,8 +19,8 @@ class ProductAdjustmentCalculator
     end
 
     @snapshot = snapshot.deep_stringify_keys
-    @current = current_state.deep_stringify_keys
-    @new = new_state&.deep_stringify_keys
+    @current = entitlement_properties(current_state)
+    @new = entitlement_properties(new_state) if new_state
     @date = effective_date
     @paid_adjustments = cents!(paid_adjustments_cents)
     @refunded = cents!(refunded_cents)
@@ -46,9 +46,9 @@ class ProductAdjustmentCalculator
       current_value = original_price
       new_value = 0
     else
-      original_state = @snapshot.fetch("original_state")
-      raise ArgumentError, "original price does not match preserved pricing" unless value_for(type, original_state) == original_price
-      validate_fixed_properties!(type, original_state, @current)
+      original_properties = original_product_properties
+      raise ArgumentError, "original price does not match preserved pricing" unless value_for(type, original_properties) == original_price
+      validate_fixed_properties!(type, original_properties, @current)
       current_value = value_for(type, @current)
       raise ArgumentError, "current entitlement exceeds paid contributions" if current_value > original_price + @paid_adjustments
       new_value = @new ? value_for(type, @new) : 0
@@ -66,6 +66,19 @@ class ProductAdjustmentCalculator
 
   private
 
+  def original_product_properties
+    # Snapshots written before the rename remain immutable.
+    @snapshot.fetch("product_properties") { @snapshot.fetch("original_state") }
+  end
+
+  def entitlement_properties(state)
+    state = state.deep_stringify_keys
+    properties = state.fetch("product_properties", state)
+    raise ArgumentError, "product properties must be a hash" unless properties.is_a?(Hash)
+
+    properties
+  end
+
   def value_for(type, state)
     case type
     when "ParticipantTicket" then ticket_value(state)
@@ -76,7 +89,7 @@ class ProductAdjustmentCalculator
   def ticket_value(state)
     option = state.fetch("attendance_option")
     raise ArgumentError, "unsupported attendance option" unless TICKET_OPTIONS.include?(option)
-    raise ArgumentError, "price category differs from purchase" unless state.fetch("age_group") == @snapshot.fetch("original_state").fetch("age_group")
+    raise ArgumentError, "price category differs from purchase" unless state.fetch("age_group") == original_product_properties.fetch("age_group")
 
     cents!(@snapshot.fetch("pricing_basis").fetch("ticket_prices_cents").fetch(option))
   end

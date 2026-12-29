@@ -274,7 +274,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_000001) do
     t.index ["user_id"], name: "index_orders_on_user_id"
     t.index ["user_id"], name: "index_orders_one_draft_per_user", unique: true, where: "((status)::text = 'draft'::text)"
     t.check_constraint "status::text <> 'canceled'::text OR cancelled_at IS NOT NULL", name: "canceled_orders_have_timestamp"
-    t.check_constraint "status::text = ANY (ARRAY['draft'::character varying, 'submitted'::character varying, 'canceled'::character varying]::text[])", name: "orders_status_valid"
+    t.check_constraint "status::text = ANY (ARRAY['draft'::character varying::text, 'submitted'::character varying::text, 'canceled'::character varying::text])", name: "orders_status_valid"
   end
 
   create_table "pages", force: :cascade do |t|
@@ -403,7 +403,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_000001) do
     t.datetime "updated_at", null: false
     t.index ["order_id"], name: "index_products_on_order_id"
     t.index ["productable_type", "productable_id"], name: "index_products_on_productable", unique: true
-    t.check_constraint "productable_type::text = ANY (ARRAY['ParticipantTicket'::character varying, 'HostelBooking'::character varying, 'Donation'::character varying, 'FriendMembership'::character varying]::text[])", name: "products_supported_productable_types"
+    t.check_constraint "productable_type::text = ANY (ARRAY['ParticipantTicket'::character varying::text, 'HostelBooking'::character varying::text, 'Donation'::character varying::text, 'FriendMembership'::character varying::text])", name: "products_supported_productable_types"
   end
 
   create_table "refunds", force: :cascade do |t|

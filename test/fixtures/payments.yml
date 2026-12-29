@@ -44,13 +44,11 @@ open_payment:
   description: "EGC 2027 All events"
   purchase_context:
     <%= ActiveRecord::FixtureSet.identify(:one) %>:
-      product_id: <%= ActiveRecord::FixtureSet.identify(:one) %>
       product_type: ParticipantTicket
       productable_id: <%= ActiveRecord::FixtureSet.identify(:one) %>
-      order_id: <%= ActiveRecord::FixtureSet.identify(:one) %>
       price_cents: 19000
       currency: EUR
-      original_state:
+      product_properties:
         participant_id: <%= ActiveRecord::FixtureSet.identify(:one) %>
         attendance_option: all_events
         age_group: 18-49

@@ -49,6 +49,7 @@ class ProductAdjustment < ApplicationRecord
   validates :currency, inclusion: { in: ["EUR"] }
   validates :effective_date, :admin, presence: true, unless: :initial_state?
   validate :valid_initial_state
+  validate :state_shape
   validate :initial_purchase_is_paid, if: :initial_state?
   validate :initial_snapshot_is_complete, if: :initial_state?
   validate :next_sequence_and_no_pending, on: :create, unless: :initial_state?
@@ -97,13 +98,23 @@ class ProductAdjustment < ApplicationRecord
 
   def initial_snapshot_is_complete
     snapshot = new_state
-    unless snapshot.is_a?(Hash) && product && snapshot["product_id"] == product.id &&
+    unless snapshot.is_a?(Hash) && product &&
         snapshot["product_type"] == product.productable_type && snapshot["productable_id"] == product.productable_id &&
-        snapshot["order_id"] == product.order_id && snapshot["price_cents"].is_a?(Integer) && snapshot["price_cents"].positive? &&
-        snapshot["currency"] == "EUR" && snapshot["original_state"].is_a?(Hash) && snapshot["original_state"].present? &&
+        snapshot["price_cents"].is_a?(Integer) && snapshot["price_cents"].positive? &&
+        snapshot["currency"] == "EUR" && snapshot["product_properties"].is_a?(Hash) && snapshot["product_properties"].present? &&
         snapshot["pricing_basis"].is_a?(Hash) && snapshot["pricing_basis"].present? && snapshot["snapshot_created_at"].present? &&
         snapshot["payment"].is_a?(Hash) && product.order.payments.completed.exists?(id: snapshot.dig("payment", "id"))
       errors.add(:new_state, "must contain the original product, pricing and successful payment details")
+    end
+  end
+
+  def state_shape
+    [:previous_state, :new_state].each do |attribute|
+      state = self[attribute]
+      next if state == {}
+      if !state.is_a?(Hash) || !state["product_properties"].is_a?(Hash) || state.keys.intersect?(%w[product_id order_id original_state])
+        errors.add(attribute, "must wrap product properties and omit redundant Product and Order IDs")
+      end
     end
   end
 

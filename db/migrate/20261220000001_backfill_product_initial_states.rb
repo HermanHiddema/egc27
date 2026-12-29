@@ -97,17 +97,17 @@ class BackfillProductInitialStates < ActiveRecord::Migration[8.1]
     end
     raise "invalid original price" unless price.is_a?(Integer) && price.positive?
 
-    state, basis = original_state(product, details, price, at)
+    properties, basis = original_properties(product, details, price, at)
     paid_attributes = paid_payment_state(payment)
     raise "successful payment date is missing" if paid_attributes["payment_date"].blank?
-    { "product_id" => product.id, "product_type" => product.productable_type, "productable_id" => product.productable_id,
-      "order_id" => product.order_id, "price_cents" => price, "currency" => "EUR", "original_state" => state,
+    { "product_type" => product.productable_type, "productable_id" => product.productable_id,
+      "price_cents" => price, "currency" => "EUR", "product_properties" => properties,
       "pricing_basis" => basis, "payment" => { "id" => payment.id, "provider" => paid_attributes["provider"],
         "reference" => paid_attributes["reference"], "mollie_payment_id" => paid_attributes["mollie_payment_id"],
         "date" => paid_attributes.fetch("payment_date")&.to_date&.iso8601 }, "snapshot_created_at" => Time.current.iso8601(6) }
   end
 
-  def original_state(product, details, price, at)
+  def original_properties(product, details, price, at)
     case product.productable_type
     when "ParticipantTicket"
       participant_id = if details

@@ -43,6 +43,10 @@ class BackfillProductInitialStatesTest < ActiveSupport::TestCase
       BackfillProductInitialStates.new.migrate(:up)
     end
     assert_equal 4, ProductAdjustment.where(product_id: @order.products.select(:id), sequence: 0).count
+    ProductAdjustment.where(product_id: @order.products.select(:id), sequence: 0).pluck(:new_state).each do |state|
+      assert state.fetch("product_properties").present?
+      assert_empty state.keys & %w[product_id order_id original_state]
+    end
     assert_equal original_payment, Payment.find(@payment_id).attributes
     assert_equal payment_count, Payment.count
     assert_equal original_products, @order.products.reload.order(:id).map(&:attributes)
@@ -75,7 +79,7 @@ class BackfillProductInitialStatesTest < ActiveSupport::TestCase
     PaperTrail::Version.create!(item_type: "Donation", item_id: @donation.id, event: "update",
       object: old_state.to_yaml, created_at: @paid_at + 1.hour)
     BackfillProductInitialStates.new.migrate(:up)
-    assert_equal true, @donation.product.product_adjustments.sole.new_state.dig("original_state", "show_in_sponsor_list")
+    assert_equal true, @donation.product.product_adjustments.sole.new_state.dig("product_properties", "show_in_sponsor_list")
     assert_equal false, @donation.reload.show_in_sponsor_list
   end
 
@@ -83,7 +87,7 @@ class BackfillProductInitialStatesTest < ActiveSupport::TestCase
     @participant.update_columns(first_week: false, second_week: false, updated_at: @paid_at + 1.hour)
     BackfillProductInitialStates.new.migrate(:up)
     ticket = @order.products.find_by!(productable_type: "ParticipantTicket")
-    assert_equal "all_events", ticket.product_adjustments.sole.new_state.dig("original_state", "attendance_option")
+    assert_equal "all_events", ticket.product_adjustments.sole.new_state.dig("product_properties", "attendance_option")
     assert_equal false, @participant.reload.first_week
   end
 
@@ -99,8 +103,8 @@ class BackfillProductInitialStatesTest < ActiveSupport::TestCase
     BackfillProductInitialStates.new.migrate(:up)
 
     initial = ticket.product.product_adjustments.sole.new_state
-    assert_equal @participant.id, initial.dig("original_state", "participant_id")
-    assert_equal "18-49", initial.dig("original_state", "age_group")
+    assert_equal @participant.id, initial.dig("product_properties", "participant_id")
+    assert_equal "18-49", initial.dig("product_properties", "age_group")
     assert_equal "12-17", @participant.reload.age_group
   end
 
@@ -114,8 +118,8 @@ class BackfillProductInitialStatesTest < ActiveSupport::TestCase
 
     BackfillProductInitialStates.new.migrate(:up)
 
-    historical_prices = ProductAdjustment.where(product_id: @order.products.select(:id)).pluck(:new_state)
-      .to_h { |state| [state.fetch("product_id"), state.fetch("price_cents")] }
+    historical_prices = ProductAdjustment.where(product_id: @order.products.select(:id)).pluck(:product_id, :new_state)
+      .to_h { |id, state| [id, state.fetch("price_cents")] }
     assert_equal @snapshot.fetch("products").to_h { |line| [line.fetch("id"), line.fetch("price_cents")] }, historical_prices
     assert_equal 2_700, product.reload.price_cents
   end
