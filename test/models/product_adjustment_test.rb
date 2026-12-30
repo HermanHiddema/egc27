@@ -129,11 +129,7 @@ class ProductAdjustmentTest < ActiveSupport::TestCase
   test "an abandoned change cannot be reopened after a later cancellation" do
     change = create_next
     change.update!(status: "abandoned")
-    properties = @initial.new_state.fetch("product_properties")
-    cancellation = ProductAdjustment.create_next!(product: @product, adjustment_type: "cancellation", status: "applied",
-      admin: users(:admin), effective_date: Date.current,
-      previous_state: { product_properties: properties, canceled: false },
-      new_state: { product_properties: properties, canceled: true })
+    cancellation = record_applied_cancellation
     assert_equal 2, cancellation.sequence
 
     %w[pending applied].each do |status|
@@ -141,6 +137,24 @@ class ProductAdjustmentTest < ActiveSupport::TestCase
       assert_includes change.errors[:status], "cannot change after an adjustment is abandoned"
       assert_equal "abandoned", change.reload.status
     end
+  end
+
+  test "the database rejects applying a stale copy of an abandoned change after cancellation" do
+    change = create_next
+    stale_change = ProductAdjustment.find(change.id)
+    change.update!(status: "abandoned")
+    cancellation = record_applied_cancellation
+    assert_equal "pending", stale_change.status
+
+    error = assert_raises(ActiveRecord::StatementInvalid) do
+      ProductAdjustment.transaction(requires_new: true) do
+        stale_change.update!(status: "applied")
+      end
+    end
+
+    assert_includes error.message, "Abandoned product adjustments cannot change status"
+    assert_equal "abandoned", change.reload.status
+    assert_equal "applied", cancellation.reload.status
   end
 
   test "actual adjustments cannot skip sequence numbers" do
@@ -171,6 +185,14 @@ class ProductAdjustmentTest < ActiveSupport::TestCase
   end
 
   private
+
+  def record_applied_cancellation
+    properties = @initial.new_state.fetch("product_properties")
+    ProductAdjustment.create_next!(product: @product, adjustment_type: "cancellation", status: "applied",
+      admin: users(:admin), effective_date: Date.current,
+      previous_state: { product_properties: properties, canceled: false },
+      new_state: { product_properties: properties, canceled: true })
+  end
 
   def create_next
     ProductAdjustment.create_next!(product: @product, adjustment_type: "change", status: "pending",
