@@ -144,7 +144,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - Public participant lists include only effective statuses email_confirmed and paid; My registrations displays Unconfirmed, No paid ticket, Paid ticket, and Canceled.
 - In My registrations, place Participant status before Payment status.
 
-- When displaying a player's payment status without a current ticket, show the latest canceled ticket Order if one exists; keep this fallback separate from admission and purchase eligibility.
+- When a player has no current ticket, use the latest Order for a canceled ticket Product or canceled Order to display payment history. A paid canceled ticket without a reversal shows Paid while Participant status can show Canceled. Keep this fallback separate from admission and replacement ticket eligibility.
 - Make each Admin Payments overview row clickable to open its Payment detail, while preserving links to related records.
 - On Admin Payment details, label the return link “Back to payments” and preserve overview sorting and filtering when arriving from the overview.
 - Omit the current Order total from Admin Payment details; the linked Order shows its total.

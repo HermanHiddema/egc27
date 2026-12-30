@@ -161,16 +161,22 @@ class Participant < ApplicationRecord
     current_ticket&.product&.order
   end
 
-  # Display history only; canceled tickets never grant admission.
+  # Used only as a fallback for payment display.
   def latest_canceled_ticket_order
     if ticket_orders_preloaded?
-      return participant_tickets.filter_map { |ticket| ticket.product&.order }
-        .select(&:cancelled?).max_by { |order| [order.created_at, order.id] }
+      canceled_orders = participant_tickets.filter_map do |ticket|
+        product = ticket.product
+        order = product&.order
+        order if order && (product.canceled? || order.cancelled?)
+      end
+      return canceled_orders.max_by { |order| [order.created_at, order.id] }
     end
 
-    Order.joins(:products)
+    ticket_orders = Order.joins(:products)
       .where(products: { productable_type: ParticipantTicket.polymorphic_name, productable_id: participant_tickets.select(:id) })
-      .where.not(cancelled_at: nil)
+    ticket_orders.where.not(cancelled_at: nil)
+      .or(ticket_orders.where(status: "canceled"))
+      .or(ticket_orders.where.not(products: { canceled_at: nil }))
       .order(created_at: :desc, id: :desc).first
   end
 
