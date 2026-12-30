@@ -12,6 +12,7 @@
 #  payment_date              :date
 #  payment_method            :string
 #  provider                  :string           default("mollie"), not null
+#  purchase_context          :jsonb
 #  reconciliation_required   :boolean          default(FALSE), not null
 #  reference                 :string
 #  status                    :string           default("open"), not null
@@ -80,6 +81,7 @@ class Payment < ApplicationRecord
   validates :payment_date, comparison: { less_than_or_equal_to: -> { Date.current }, message: "cannot be in the future" }, allow_nil: true, if: :manual?
   validate :paid_status_is_final, on: :update
   validate :order_snapshot_is_immutable, on: :update
+  validate :purchase_context_is_immutable, on: :update
 
   scope :completed, -> { where(status: "paid") }
   # NULL denotes a legacy reversal whose amount is unknown.
@@ -378,6 +380,7 @@ class Payment < ApplicationRecord
 
   def capture_order_snapshot
     self.order_snapshot = PaymentOrderSnapshot.capture(order)
+    self.purchase_context = ProductInitialSnapshot.capture(order:, order_snapshot:)
     return if order_snapshot.fetch("products").sum { |product| product.fetch("price_cents") } == amount_cents
 
     errors.add(:amount_cents, "must equal the full order amount")
@@ -394,6 +397,10 @@ class Payment < ApplicationRecord
 
   def order_snapshot_is_immutable
     errors.add(:order_snapshot, "cannot be changed") if will_save_change_to_order_snapshot?
+  end
+
+  def purchase_context_is_immutable
+    errors.add(:purchase_context, "cannot be changed") if will_save_change_to_purchase_context?
   end
 
   def friends_purchase_eligible

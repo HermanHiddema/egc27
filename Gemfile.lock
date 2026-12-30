@@ -267,17 +267,17 @@ GEM
     net-ssh (7.3.10)
       logger
     nio4r (2.7.5)
-    nokogiri (1.19.7-aarch64-linux-gnu)
+    nokogiri (1.20.0-aarch64-linux-gnu)
       racc (~> 1.4)
-    nokogiri (1.19.7-aarch64-linux-musl)
+    nokogiri (1.20.0-aarch64-linux-musl)
       racc (~> 1.4)
-    nokogiri (1.19.7-arm-linux-gnu)
+    nokogiri (1.20.0-arm-linux-gnu)
       racc (~> 1.4)
-    nokogiri (1.19.7-arm-linux-musl)
+    nokogiri (1.20.0-arm-linux-musl)
       racc (~> 1.4)
-    nokogiri (1.19.7-x86_64-linux-gnu)
+    nokogiri (1.20.0-x86_64-linux-gnu)
       racc (~> 1.4)
-    nokogiri (1.19.7-x86_64-linux-musl)
+    nokogiri (1.20.0-x86_64-linux-musl)
       racc (~> 1.4)
     orm_adapter (0.5.0)
     ostruct (0.6.3)
@@ -517,6 +517,7 @@ DEPENDENCIES
   mailgun-ruby
   mollie-api-ruby
   net-ssh (>= 7.3.6)
+  nokogiri (>= 1.19.8)
   paper_trail (~> 17.0)
   pg (>= 1.7.1)
   pg_search

@@ -12,6 +12,7 @@
 #  payment_date              :date
 #  payment_method            :string
 #  provider                  :string           default("mollie"), not null
+#  purchase_context          :jsonb
 #  reconciliation_required   :boolean          default(FALSE), not null
 #  reference                 :string
 #  status                    :string           default("open"), not null
@@ -41,6 +42,24 @@ open_payment:
   status: open
   amount_cents: 19000
   description: "EGC 2027 All events"
+  purchase_context:
+    <%= ActiveRecord::FixtureSet.identify(:one) %>:
+      product_type: ParticipantTicket
+      productable_id: <%= ActiveRecord::FixtureSet.identify(:one) %>
+      price_cents: 19000
+      currency: EUR
+      product_properties:
+        participant_id: <%= ActiveRecord::FixtureSet.identify(:one) %>
+        attendance_option: all_events
+        age_group: 18-49
+      pricing_basis:
+        version: egc2027-v1
+        period: special
+        ticket_prices_cents:
+          all_events: 19000
+          first_week_plus_weekend: 13000
+          weekend_only: 5000
+          weekend_plus_second_week: 13000
   created_at: <%= Time.current %>
   updated_at: <%= Time.current %>
 

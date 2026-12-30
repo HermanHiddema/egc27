@@ -24,6 +24,7 @@ class Product < ApplicationRecord
 
   belongs_to :order, inverse_of: :products
   belongs_to :productable, polymorphic: true
+  has_many :product_adjustments, -> { order(:sequence) }, inverse_of: :product, dependent: :restrict_with_error
 
   around_save :with_order_lock
   around_destroy :with_order_lock

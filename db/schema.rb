@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_000002) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_30_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -274,7 +274,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_000002) do
     t.index ["user_id"], name: "index_orders_on_user_id"
     t.index ["user_id"], name: "index_orders_one_draft_per_user", unique: true, where: "((status)::text = 'draft'::text)"
     t.check_constraint "status::text <> 'canceled'::text OR cancelled_at IS NOT NULL", name: "canceled_orders_have_timestamp"
-    t.check_constraint "status::text = ANY (ARRAY['draft'::character varying, 'submitted'::character varying, 'canceled'::character varying]::text[])", name: "orders_status_valid"
+    t.check_constraint "status::text = ANY (ARRAY['draft'::character varying::text, 'submitted'::character varying::text, 'canceled'::character varying::text])", name: "orders_status_valid"
   end
 
   create_table "pages", force: :cascade do |t|
@@ -345,6 +345,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_000002) do
     t.date "payment_date"
     t.string "payment_method"
     t.string "provider", default: "mollie", null: false
+    t.jsonb "purchase_context"
     t.boolean "reconciliation_required", default: false, null: false
     t.string "reference"
     t.bigint "settlement_id"
@@ -366,6 +367,33 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_000002) do
     t.index ["searchable_type", "searchable_id"], name: "index_pg_search_documents_on_searchable"
   end
 
+  create_table "product_adjustments", force: :cascade do |t|
+    t.integer "additional_charge_cents", default: 0, null: false
+    t.string "adjustment_type", null: false
+    t.bigint "admin_id"
+    t.jsonb "calculation_inputs", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.string "currency", default: "EUR", null: false
+    t.date "effective_date"
+    t.jsonb "new_state", default: {}, null: false
+    t.jsonb "previous_state", default: {}, null: false
+    t.bigint "product_id", null: false
+    t.text "reason"
+    t.integer "refund_cents", default: 0, null: false
+    t.integer "sequence", null: false
+    t.jsonb "settlement_references", default: {}, null: false
+    t.string "status", null: false
+    t.datetime "updated_at", null: false
+    t.index ["admin_id"], name: "index_product_adjustments_on_admin_id"
+    t.index ["product_id", "sequence"], name: "index_product_adjustments_on_product_id_and_sequence", unique: true
+    t.index ["product_id"], name: "index_product_adjustments_on_product_id"
+    t.index ["product_id"], name: "index_product_adjustments_one_pending_per_product", unique: true, where: "(((adjustment_type)::text <> 'initial_state'::text) AND ((status)::text = 'pending'::text))"
+    t.check_constraint "additional_charge_cents >= 0 AND refund_cents >= 0 AND (additional_charge_cents = 0 OR refund_cents = 0)", name: "product_adjustments_amounts"
+    t.check_constraint "adjustment_type::text = 'initial_state'::text AND sequence = 0 AND status::text = 'applied'::text AND additional_charge_cents = 0 AND refund_cents = 0 OR (adjustment_type::text = ANY (ARRAY['change'::character varying, 'cancellation'::character varying]::text[])) AND sequence > 0", name: "product_adjustments_type_and_sequence"
+    t.check_constraint "currency::text = 'EUR'::text", name: "product_adjustments_currency"
+    t.check_constraint "status::text = ANY (ARRAY['pending'::character varying, 'applied'::character varying, 'abandoned'::character varying]::text[])", name: "product_adjustments_status"
+  end
+
   create_table "products", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.bigint "order_id", null: false
@@ -375,7 +403,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_000002) do
     t.datetime "updated_at", null: false
     t.index ["order_id"], name: "index_products_on_order_id"
     t.index ["productable_type", "productable_id"], name: "index_products_on_productable", unique: true
-    t.check_constraint "productable_type::text = ANY (ARRAY['ParticipantTicket'::character varying, 'HostelBooking'::character varying, 'Donation'::character varying, 'FriendMembership'::character varying]::text[])", name: "products_supported_productable_types"
+    t.check_constraint "productable_type::text = ANY (ARRAY['ParticipantTicket'::character varying::text, 'HostelBooking'::character varying::text, 'Donation'::character varying::text, 'FriendMembership'::character varying::text])", name: "products_supported_productable_types"
   end
 
   create_table "refunds", force: :cascade do |t|
@@ -487,7 +515,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_000002) do
   add_foreign_key "participants", "users"
   add_foreign_key "payments", "orders"
   add_foreign_key "payments", "settlements"
+  add_foreign_key "product_adjustments", "products"
+  add_foreign_key "product_adjustments", "users", column: "admin_id"
   add_foreign_key "products", "orders"
   add_foreign_key "refunds", "payments", on_delete: :nullify
   add_foreign_key "refunds", "settlements"
+  # PostgreSQL trigger protecting applied product adjustments.
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.protect_applied_product_adjustments()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF OLD.status = 'applied' THEN
+        RAISE EXCEPTION 'Applied product adjustments are immutable';
+      END IF;
+      IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+      IF OLD.status = 'abandoned' AND NEW.status IS DISTINCT FROM OLD.status THEN
+        RAISE EXCEPTION 'Abandoned product adjustments cannot change status';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$;
+    CREATE TRIGGER protect_applied_product_adjustments BEFORE DELETE OR UPDATE ON public.product_adjustments FOR EACH ROW EXECUTE FUNCTION protect_applied_product_adjustments();
+  SQL
 end

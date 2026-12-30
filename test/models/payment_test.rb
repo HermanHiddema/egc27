@@ -15,6 +15,7 @@ require "ostruct"
 #  payment_date              :date
 #  payment_method            :string
 #  provider                  :string           default("mollie"), not null
+#  purchase_context          :jsonb
 #  reconciliation_required   :boolean          default(FALSE), not null
 #  reference                 :string
 #  status                    :string           default("open"), not null

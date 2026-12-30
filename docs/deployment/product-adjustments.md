@@ -1,0 +1,9 @@
+# Deploying product adjustment snapshots
+
+Rehearse the migrations against a recent production copy before scheduling the deployment. The backfill stops and reports product IDs if it cannot establish original purchase details from payment snapshots and audit history. Investigate and resolve those records before attempting production deployment; do not copy current values into missing history without evidence.
+
+First stop starting new checkouts and settle or expire every pre-release active Mollie checkout, processing its final webhook with the old release. Verify that none of those checkouts can still succeed, and resolve any payment requiring reconciliation before proceeding. An old checkout without a purchase context cannot be safely finalized by the new release. If an outstanding checkout cannot be resolved, postpone the deployment.
+
+Pause all processes that can create or update Payments, Orders, Products or their underlying purchased records, including web requests, webhook workers, scheduled reconciliation and administrative payment entry, before running the migrations. Keep these writes paused until the new release is active on every worker and web process. The migration holds database locks while it runs, but those locks end at commit and do not cover the interval before the new application code is active. Queue provider webhooks during the pause and process them after activation. Do not discard provider events.
+
+Run the normal deployment migrations and activate the release only if all migrations succeed. A failed backfill rolls back its inserts and prevents activation. Resume payment writes and webhook processing only after all application processes run the new release. Check the webhook queue and reconciliation-required payments afterwards. Never run a separate backfill task.
