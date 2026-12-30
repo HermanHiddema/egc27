@@ -2,7 +2,9 @@ module FriendsPurchaseStatus
   extend ActiveSupport::Concern
 
   def qualifying_payment_status
-    membership_order = association(:product).loaded? ? product&.order : order
+    return :invalid if product&.canceled?
+
+    membership_order = product&.order
     return :unpaid unless membership_order && !membership_order.cancelled?
 
     payment = membership_order.payments.find(&:paid?)
@@ -16,7 +18,9 @@ module FriendsPurchaseStatus
   end
 
   def purchase_status
-    purchase_order = association(:product).loaded? ? product&.order : order
+    return "Canceled" if product&.canceled?
+
+    purchase_order = product&.order
     return "Draft" if purchase_order&.draft?
     return "Canceled" if purchase_order&.cancelled?
 

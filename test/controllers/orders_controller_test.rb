@@ -1,8 +1,10 @@
 require "test_helper"
 require "ostruct"
+require_relative "../support/product_adjustment_records"
 
 class OrdersControllerTest < ActionDispatch::IntegrationTest
   include ActiveSupport::Testing::TimeHelpers
+  include ProductAdjustmentRecords
 
   def with_mollie_simulation_enabled
     original = Rails.application.config.x.payments.simulate_mollie
@@ -291,6 +293,49 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", "Order #{orders(:one).id}"
     assert_select "h2", "Payment"
     assert_select "button", text: "Continue payment"
+  end
+
+  test "My Orders and the Order details show the Product cancellation's effective date" do
+    product = products(:four)
+    capture_initial_state(product)
+    workflow = ProductAdjustmentWorkflow.new(product:, admin: users(:admin))
+    travel_to Time.zone.local(2027, 4, 10, 12) do
+      preview = workflow.preview(type: "cancellation", effective_date: Date.new(2027, 3, 15))
+      workflow.apply!(workflow.confirmation_for(preview))
+    end
+    assert_equal Date.new(2027, 4, 10), product.reload.canceled_at.to_date
+    sign_in product.order.user
+
+    { submitted_orders_path => "Product canceled", submitted_order_path(product.order) => "Item was canceled" }.each do |path, label|
+      get path
+      assert_response :success
+      assert_select ".text-red-700", text: "#{label} on 15/03/2027" do
+        assert_select "time[datetime='2027-03-15']", text: "15/03/2027"
+      end
+    end
+  end
+
+  test "submitted order links to ticket details and shows applied change notices" do
+    product = products(:four)
+    capture_initial_state(product)
+    sign_in product.order.user
+    workflow = ProductAdjustmentWorkflow.new(product:, admin: users(:admin))
+
+    get submitted_order_path(product.order)
+    assert_response :success
+    assert_select "a[href=?]", participant_ticket_path(product.productable), text: "Participant ticket ##{product.productable_id}"
+    assert_select "a[href=?]", participant_path(product.productable.participant)
+    assert_select ".text-amber-800", text: /Ticket was adjusted/, count: 0
+
+    change = workflow.preview(type: "change", effective_date: Date.new(2027, 3, 15), changes: { attendance_option: "first_week_plus_weekend" })
+    workflow.apply!(workflow.confirmation_for(change))
+    get submitted_order_path(product.order)
+    assert_select ".text-amber-800", text: "Ticket was adjusted on 15/03/2027"
+
+    change = workflow.preview(type: "change", effective_date: Date.new(2027, 4, 10), changes: { attendance_option: "weekend_only" })
+    workflow.apply!(workflow.confirmation_for(change))
+    get submitted_order_path(product.order)
+    assert_select ".text-amber-800", text: "Ticket was adjusted"
   end
 
   test "historical submitted orders retain their prices and cannot start another payment" do

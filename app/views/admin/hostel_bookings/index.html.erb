@@ -5,6 +5,8 @@
     <%= render "admin/participants/status_filter", title: "Payment status", name: "payment_status", selected: @payment_filters, options: [["Not paid", "not_paid"], ["Awaiting payment", "unpaid"]] + Payment::STATUSES.map { |status| [status.humanize, status] } %>
     <%= label_tag :order_status, "Order status", class: "sr-only" %>
     <%= select_tag :order_status, options_for_select([["All orders", ""], ["Active orders", "active"], ["Canceled orders", "canceled"]], @order_filter), class: "rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm text-neutral-900", data: { action: "change->auto-submit#submit" } %>
+    <%= label_tag :booking_status, "Booking status", class: "sr-only" %>
+    <%= select_tag :booking_status, options_for_select([["All bookings", ""], ["Active bookings", "active"], ["Canceled bookings", "canceled"]], @booking_filter), class: "rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm text-neutral-900", data: { action: "change->auto-submit#submit" } %>
     <%= link_to "Clear filters", admin_hostel_bookings_path, class: "text-brand-blue-700 underline self-center" %>
   <% end %>
   <%= render "hostel_bookings/overview", bookings: @hostel_bookings, admin: true %>

@@ -48,7 +48,9 @@ class AdminBasketTest < ApplicationSystemTestCase
     assert_equal users(:two), Order.last.user
   end
 
-  test "changing the owner of a populated basket renders confirmation and then saves the owner" do
+  test "changing the owner of a populated basket on mobile renders confirmation and then saves the owner" do
+    original_size = page.current_window.size
+    page.current_window.resize_to(390, 844)
     order = users(:admin).orders.create!(status: "draft")
     participant = @participant.dup
     participant.uuid = SecureRandom.uuid
@@ -68,5 +70,7 @@ class AdminBasketTest < ApplicationSystemTestCase
     assert_equal users(:two), order.reload.user
     assert_empty order.products
     assert participant.reload.persisted?
+  ensure
+    page.current_window.resize_to(*original_size) if original_size
   end
 end

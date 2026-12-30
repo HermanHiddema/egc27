@@ -1,0 +1,47 @@
+<% content_for :title, "Participant ticket – EGC 2027" %>
+<% adjusted = @purchase.adjustments.any? %>
+<% original = @purchase.original_properties %>
+<% order_link = @order.draft? ? order_path : submitted_order_path(@order) %>
+<div class="container-wide py-12">
+  <%= link_to "Back to Order", order_link, class: "text-brand-blue-700 underline" %>
+  <h1 class="mt-2 mb-8 text-4xl font-bold">Participant ticket #<%= @ticket.id %></h1>
+  <div class="grid grid-cols-1 gap-8 lg:grid-cols-2">
+    <div class="space-y-6">
+      <section class="rounded-lg border border-gray-200 bg-white p-8 shadow-sm">
+        <h2 class="mb-6 text-xl font-semibold text-brand-blue-900">Ticket details</h2>
+        <dl class="space-y-2 text-sm">
+          <% participant = @ticket.participant %>
+          <div class="flex justify-between gap-4"><dt>Participant</dt><dd class="text-right"><%= link_to "#{participant.first_name} #{participant.last_name}", participant_path(participant), class: "text-brand-blue-700 underline" %></dd></div>
+          <div class="flex justify-between gap-4"><dt>Attendance</dt><dd class="text-right"><%= purchase_attendance_label(@ticket.attendance_option) || "—" %></dd></div>
+          <div class="flex justify-between gap-4"><dt>Age group</dt><dd><%= original["age_group"] || participant.age_group %></dd></div>
+          <div class="flex justify-between gap-4">
+            <dt>Admission</dt>
+            <dd><% if @ticket.valid_admission? %>Valid<% elsif @ticket.product.canceled? %><strong class="text-red-700">Ticket canceled</strong><% else %>Not valid<% end %></dd>
+          </div>
+        </dl>
+      </section>
+      <section class="rounded-lg border border-gray-200 bg-white p-8 shadow-sm">
+        <h2 class="mb-6 text-xl font-semibold text-brand-blue-900">Order and payment</h2>
+        <dl class="space-y-2 text-sm">
+          <div class="flex justify-between gap-4"><dt>Payment status</dt><dd><%= order_payment_status(@order) %></dd></div>
+          <div class="flex justify-between gap-4"><dt>Order</dt><dd><%= link_to "Order ##{@order.id}", order_link, class: "text-brand-blue-700 underline" %></dd></div>
+        </dl>
+      </section>
+    </div>
+    <div class="space-y-6">
+      <section class="rounded-lg border border-gray-200 bg-white p-8 shadow-sm">
+        <h2 class="mb-6 text-xl font-semibold text-brand-blue-900"><%= adjusted ? "Original purchase" : "Price details" %></h2>
+        <dl class="space-y-2 text-sm">
+          <% if adjusted && (attendance = purchase_attendance_label(original["attendance_option"])) %>
+            <div class="flex justify-between gap-4"><dt>Attendance</dt><dd class="text-right"><%= attendance %></dd></div>
+            <div class="flex justify-between gap-4"><dt>Age group</dt><dd><%= original["age_group"] || "—" %></dd></div>
+          <% elsif adjusted %>
+            <div class="flex justify-between gap-4"><dt>Attendance</dt><dd class="text-neutral-600">Unavailable</dd></div>
+          <% end %>
+          <div class="flex justify-between gap-4 font-semibold"><dt><%= adjusted ? "Original purchase price" : "Ticket price" %></dt><dd><%= Settlement.format_cents(@ticket.price_cents) %></dd></div>
+        </dl>
+      </section>
+      <%= render "shared/purchase_changes", product: @ticket.product, adjustments: @purchase.adjustments if adjusted %>
+    </div>
+  </div>
+</div>

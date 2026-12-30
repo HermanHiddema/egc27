@@ -1,8 +1,8 @@
 class HostelBookingsController < ApplicationController
-  before_action :set_hostel_booking, only: [:show, :edit, :update, :destroy, :pay]
+  before_action :set_hostel_booking, only: [:edit, :update, :destroy, :pay]
 
   def index
-    @hostel_bookings = current_user.hostel_bookings.includes(order: :payments).order(created_at: :desc, id: :desc)
+    @hostel_bookings = current_user.hostel_bookings.includes(:product, order: :payments).order(created_at: :desc, id: :desc)
   end
 
   def new
@@ -68,9 +68,10 @@ class HostelBookingsController < ApplicationController
   end
 
   def show
-    @hostel_booking = current_user.hostel_bookings.includes(order: :payments).find(params[:id])
+    @hostel_booking = current_user.hostel_bookings.includes(product: :product_adjustments, order: :payments).find(params[:id])
     @payment = @hostel_booking.current_payment
     @payment&.refresh_from_mollie
+    @purchase = ProductPurchaseDetails.new(product: @hostel_booking.product, payment: @payment)
   end
 
   def pay

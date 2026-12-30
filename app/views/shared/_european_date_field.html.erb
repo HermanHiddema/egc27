@@ -5,7 +5,7 @@
 <div data-controller="european-date" data-european-date-datetime-value="<%= datetime %>">
   <div class="relative">
     <%= form.text_field field, value: european_date_field_value(form, field, datetime: datetime),
-        placeholder: hint, inputmode: "text",
+        placeholder: hint, inputmode: "text", required: local_assigns.fetch(:required, false),
         pattern: (datetime ? '\d{2}/\d{2}/\d{4} \d{2}:\d{2}' : '\d{2}/\d{2}/\d{4}'),
         title: "Enter #{hint}", aria: { describedby: format_id },
         class: "w-full border border-gray-300 rounded-lg px-4 py-2 #{datetime ? 'pr-24' : 'pr-12'} focus:ring-brand-blue-600 focus:border-brand-blue-600",

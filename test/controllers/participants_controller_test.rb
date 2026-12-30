@@ -1,6 +1,8 @@
 require "test_helper"
+require_relative "../support/product_adjustment_records"
 
 class ParticipantsControllerTest < ActionDispatch::IntegrationTest
+  include ProductAdjustmentRecords
   test "participants index is publicly accessible" do
     get participants_path
 
@@ -95,6 +97,35 @@ class ParticipantsControllerTest < ActionDispatch::IntegrationTest
       assert_select "+ dd", text: "Canceled"
     end
     assert_select "select[name='participant[admin_status]']", count: 0
+  end
+
+  test "mine shows a canceled paid ticket as a canceled registration with a paid payment" do
+    participant = participants(:three).dup
+    participant.uuid = SecureRandom.uuid
+    participant.egd_pin = nil
+    participant.save!
+    ticket = participant.draft_ticket
+    order = ticket.order
+    pay_adjustment_order(order)
+
+    workflow = ProductAdjustmentWorkflow.new(product: ticket.product, admin: users(:admin))
+    preview = workflow.preview(type: "cancellation", effective_date: Date.new(2027, 3, 15))
+    workflow.apply!(workflow.confirmation_for(preview))
+
+    participant.reload
+    assert_equal order, participant.latest_canceled_ticket_order
+    assert_nil participant.current_ticket
+    assert_not participant.valid_admission?
+    assert participant.can_purchase_ticket?
+
+    sign_in participant.user
+    get mine_participants_path
+
+    assert_response :success
+    assert_select "tr[data-clickable-row-url-value=?]", participant_path(participant) do
+      assert_select "td:nth-child(4) span", text: "Canceled"
+      assert_select "td:nth-child(5) span", text: "Paid"
+    end
   end
 
   test "mine redirects to show page when user has only one participant" do

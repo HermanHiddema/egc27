@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_30_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_30_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -288,6 +288,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_000000) do
   end
 
   create_table "participant_tickets", force: :cascade do |t|
+    t.string "attendance_option_override"
     t.datetime "created_at", null: false
     t.boolean "friends_prompt_pending", default: false, null: false
     t.datetime "invalidated_at"
@@ -395,6 +396,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_000000) do
   end
 
   create_table "products", force: :cascade do |t|
+    t.datetime "canceled_at"
     t.datetime "created_at", null: false
     t.bigint "order_id", null: false
     t.integer "price_cents", null: false

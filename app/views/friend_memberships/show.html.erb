@@ -11,5 +11,5 @@
     <p><strong>Include my name in the Friends/sponsor list:</strong> <%= @membership.show_in_sponsor_list? ? "Yes" : "No" %></p>
     <p class="text-sm text-neutral-600">To change recognition preferences after purchase, please contact the organizers. Draft items can be removed from the shopping basket and replaced.</p>
   </section>
-  <%= render "friend_memberships/benefits", membership: @membership %>
+  <%= render "friend_memberships/benefits", membership: @membership unless @product.canceled? %>
 </div>

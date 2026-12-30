@@ -19,6 +19,7 @@ class OrdersController < ApplicationController
       flash.now[:friends_benefits_changed] = "notice"
     end
     @products = @order.products.includes(:productable)
+    @products = @products.includes(:product_adjustments) unless @order.draft?
     prepare_friends_prompt
     @show_simulation_controls = mollie_simulation_enabled? && !@order.closed? && !@requires_confirmation
   end
@@ -62,6 +63,7 @@ class OrdersController < ApplicationController
   def show_submitted
     @total_changed_since_last_payment_attempt = false
     @products = @order.products_for_display
+    ActiveRecord::Associations::Preloader.new(records: @products, associations: :product_adjustments).call
     @latest_payment = @order.payments.order(created_at: :desc, id: :desc).first
     @payments = @order.payments.order(created_at: :desc, id: :desc)
     @show_simulation_controls = mollie_simulation_enabled? && @order.payment_action.in?([:pay, :retry])
@@ -346,11 +348,18 @@ class OrdersController < ApplicationController
     ActiveRecord::Associations::Preloader.new(records: orders, associations: [:payments, :products]).call
     products = orders.flat_map { |order| order.products.to_a }
     ActiveRecord::Associations::Preloader.new(records: products, associations: :productable).call
+    load_product_cancellation_dates(products)
 
     participant_items = products.filter_map do |product|
       product.productable if product.productable.is_a?(ParticipantTicket) || product.productable.is_a?(Donation) || product.productable.is_a?(FriendMembership)
     end
     ActiveRecord::Associations::Preloader.new(records: participant_items, associations: :participant).call if participant_items.any?
+  end
+
+  def load_product_cancellation_dates(products)
+    canceled_product_ids = products.select(&:canceled?).map(&:id)
+    @product_cancellation_dates = ProductAdjustment.applied.where(product_id: canceled_product_ids, adjustment_type: "cancellation")
+      .pluck(:product_id, :effective_date).to_h
   end
 
   def create_payment_for_order!

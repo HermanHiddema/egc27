@@ -61,10 +61,11 @@
                   <% end %>
                 </td>
                 <td class="px-4 py-3 text-sm text-neutral-700 whitespace-nowrap">
-                  <% if !participant.first_week.nil? && !participant.weekend.nil? && !participant.second_week.nil? %>
-                    <span title="Week 1" aria-label="Week 1: <%= participant.first_week? ? 'attending' : 'not attending' %>"><%= participant.first_week? ? "✅" : "❌" %></span>
-                    <span title="Weekend" aria-label="Weekend: <%= participant.weekend? ? 'attending' : 'not attending' %>"><%= participant.weekend? ? "✅" : "❌" %></span>
-                    <span title="Week 2" aria-label="Week 2: <%= participant.second_week? ? 'attending' : 'not attending' %>"><%= participant.second_week? ? "✅" : "❌" %></span>
+                  <% attendance = participant.effective_attendance %>
+                  <% if attendance.values.none?(&:nil?) %>
+                    <% { first_week: "Week 1", weekend: "Weekend", second_week: "Week 2" }.each do |period, label| %>
+                      <span title="<%= label %>" aria-label="<%= label %>: <%= attendance.fetch(period) ? 'attending' : 'not attending' %>"><%= attendance.fetch(period) ? "✅" : "❌" %></span>
+                    <% end %>
                   <% else %>
                     <span aria-label="Attendance unknown">—</span>
                   <% end %>

@@ -3,6 +3,7 @@
 # Table name: products
 #
 #  id               :bigint           not null, primary key
+#  canceled_at      :datetime
 #  price_cents      :integer          not null
 #  productable_type :string           not null
 #  created_at       :datetime         not null

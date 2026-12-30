@@ -52,7 +52,7 @@
             <% if product.productable.is_a?(ParticipantTicket) %>
               <% participant = product.productable.participant %>
               <%= link_to "Participant ticket ##{product.productable.id}", admin_participant_ticket_path(product.productable), class: "font-semibold text-brand-blue-700 underline" %> for <%= link_to "#{participant.first_name} #{participant.last_name}", admin_participant_path(participant), class: "font-semibold text-brand-blue-700 underline" %>
-              <p class="text-sm text-neutral-600"><%= CongressPassPricing.new(attendance_option: participant.attendance_option).attendance_label %> · age <%= participant.age_group %></p>
+              <p class="text-sm text-neutral-600"><%= adjustment_attendance_label(product.productable.attendance_option) %> · age <%= participant.age_group %></p>
               <% if product.productable.invalidated_at %><p class="text-sm text-neutral-600">Ticket invalidated <%= l(product.productable.invalidated_at, format: :long) %></p><% end %>
             <% elsif product.productable.is_a?(HostelBooking) %>
               <%= link_to "Hostel booking ##{product.productable.id}", admin_hostel_booking_path(product.productable), class: "font-semibold text-brand-blue-700 underline" %>
@@ -65,10 +65,26 @@
               <%= link_to "Donation ##{donation.id}", admin_donation_path(donation), class: "font-semibold text-brand-blue-700 underline" %> for <%= link_to "#{donation.participant.first_name} #{donation.participant.last_name}", admin_participant_path(donation.participant), class: "font-semibold text-brand-blue-700 underline" %>
             <% end %>
           </div>
-          <span class="whitespace-nowrap font-medium"><%= Settlement.format_cents(product.price_cents) %></span>
+          <div class="ml-auto space-y-2 text-right">
+            <p class="font-medium"><%= "Original purchase price " if @order.payments.any?(&:paid?) %><%= Settlement.format_cents(product.price_cents) %></p>
+            <% adjustments = product.applied_adjustments %>
+            <% if adjustments.any? %>
+              <p class="text-sm text-neutral-700">Expected refund <%= Settlement.format_cents(adjustments.sum(&:refund_cents)) %></p>
+            <% end %>
+            <%= render "shared/product_adjustment_notice", product:, adjustments:, cancellation_date: product.canceled_at&.to_date %>
+            <%= render "admin/product_adjustments/actions", product:, origin: "order" unless product.canceled? %>
+          </div>
         </li>
       <% end %>
     </ul>
+    <% if @order.payments.any?(&:paid?) %>
+      <% expected = @products.sum { |product| product.product_adjustments.sum { |a| a.status == "applied" ? a.refund_cents : 0 } } %>
+      <% actual = @order.payments.select(&:paid?).map(&:amount_refunded_cents) %>
+      <dl class="flex flex-wrap gap-6 border-t border-gray-200 pt-4 text-sm">
+        <div><dt class="font-semibold">Expected refunds</dt><dd><%= Settlement.format_cents(expected) %></dd></div>
+        <div><dt class="font-semibold">Actual refunds</dt><dd><%= actual.any?(&:nil?) ? "Unknown" : Settlement.format_cents(actual.sum) %></dd></div>
+      </dl>
+    <% end %>
   </section>
 
   <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mb-6">

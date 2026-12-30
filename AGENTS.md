@@ -144,7 +144,7 @@ When the user expresses a new coding/UI/process preference in chat:
 - Public participant lists include only effective statuses email_confirmed and paid; My registrations displays Unconfirmed, No paid ticket, Paid ticket, and Canceled.
 - In My registrations, place Participant status before Payment status.
 
-- When displaying a player's payment status without a current ticket, show the latest canceled ticket Order if one exists; keep this fallback separate from admission and purchase eligibility.
+- When a player has no current ticket, use the latest Order for a canceled ticket Product or canceled Order to display payment history. A paid canceled ticket without a reversal shows Paid while Participant status can show Canceled. Keep this fallback separate from admission and replacement ticket eligibility.
 - Make each Admin Payments overview row clickable to open its Payment detail, while preserving links to related records.
 - On Admin Payment details, label the return link “Back to payments” and preserve overview sorting and filtering when arriving from the overview.
 - Omit the current Order total from Admin Payment details; the linked Order shows its total.
@@ -155,7 +155,7 @@ When the user expresses a new coding/UI/process preference in chat:
 
 - Show hostel booking payment and Order cancellation statuses separately, with linked details and preserved overview filters.
 - Close filter dropdowns when clicking outside; use a direct single-select filter for hostel Order status.
-- On hostel booking details, avoid repeating accommodation line items already shown in the price calculation.
+- On Admin hostel booking details, avoid repeating accommodation line items already shown in the price calculation.
 - Link hostel booking product names to their detail pages on Order details, showing the booking ID prefixed with #.
 - In hostel booking details, show Order status only when canceled, with bold red text; omit participants in the Order and payment section.
 - Show canceled Order status badges in red on user and admin Order detail pages, matching canceled payments.
@@ -263,3 +263,8 @@ When the user expresses a new coding/UI/process preference in chat:
 
 - When applying a Product cancellation adjustment, set `Product.canceled_at` and preserve the Productable’s properties. With no Product cancellation, use the current Productable’s properties subject to existing eligibility rules.
 - Record applied Product cancellations with `canceled: false` in `previous_state`, `canceled: true` in `new_state`, and the same nonempty `product_properties` in both.
+- When a ticket calls for an ExecPlan and implementation, review the plan against the code, complete the milestones autonomously, and update the plan with decisions and verification as work progresses. Run the full suite before reporting completion.
+- In Admin downgrade previews, separate the entitlement comparison from shared pricing and refund details. Align cancel-only actions in Admin Order product rows. Use decrease-only quantity buttons in hostel downgrade forms.
+- Show Product cancellation effective dates in My Orders and User Order details. Use red “Item was canceled on <date>” on User and Admin Order details, with the recorded date and no time on Admin Order details. Use amber “Booking was adjusted” or “Ticket was adjusted” with the effective date when there is exactly one applied change. Omit the explanatory attendance and age text from Admin ticket details.
+- Link owned ParticipantTickets and HostelBookings from User Order details. On those item pages, show current entitlements separately from the original purchase and dated changes. Show Price details and omit change history when there are no applied adjustments.
+- On User item details, put each applied adjustment in one bullet with a dated heading and its before-and-after values below. Require effective dates for Admin changes and cancellations to be on or after the previous applied adjustment for that Product.

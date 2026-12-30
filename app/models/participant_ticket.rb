@@ -2,12 +2,13 @@
 #
 # Table name: participant_tickets
 #
-#  id                     :bigint           not null, primary key
-#  friends_prompt_pending :boolean          default(FALSE), not null
-#  invalidated_at         :datetime
-#  created_at             :datetime         not null
-#  updated_at             :datetime         not null
-#  participant_id         :bigint           not null
+#  id                         :bigint           not null, primary key
+#  attendance_option_override :string
+#  friends_prompt_pending     :boolean          default(FALSE), not null
+#  invalidated_at             :datetime
+#  created_at                 :datetime         not null
+#  updated_at                 :datetime         not null
+#  participant_id             :bigint           not null
 #
 # Indexes
 #
@@ -28,17 +29,18 @@ class ParticipantTicket < ApplicationRecord
   has_many :payments, through: :order
 
   scope :eligible_for_registration_status, -> {
-    joins(product: :order).where(invalidated_at: nil, orders: { cancelled_at: nil })
+    joins(product: :order).merge(Product.uncanceled).where(invalidated_at: nil, orders: { cancelled_at: nil })
   }
 
+  validates :attendance_option_override, inclusion: { in: -> { Participant::ATTENDANCE_OPTIONS.keys } }, allow_nil: true
   validate :participant_is_player, on: :create
 
   after_create :add_to_draft_order!
 
   def valid_admission?
-    return false if invalidated_at.present?
+    return false if invalidated_at.present? || product&.canceled?
 
-    ticket_order = association(:product).loaded? ? product&.order : order
+    ticket_order = product&.order
     return false if ticket_order.nil? || ticket_order.cancelled?
 
     paid = if ticket_order.association(:payments).loaded?
@@ -50,9 +52,9 @@ class ParticipantTicket < ApplicationRecord
   end
 
   def provisional?
-    return false if invalidated_at.present?
+    return false if invalidated_at.present? || product&.canceled?
 
-    ticket_order = association(:product).loaded? ? product&.order : order
+    ticket_order = product&.order
     return false if ticket_order.nil? || ticket_order.cancelled?
     return true if ticket_order.draft?
 
@@ -78,6 +80,10 @@ class ParticipantTicket < ApplicationRecord
 
   def invalidate_admission!
     update!(invalidated_at: Time.current)
+  end
+
+  def attendance_option
+    attendance_option_override || participant.attendance_option
   end
 
   # A new payment attempt uses the tier in effect on that date.

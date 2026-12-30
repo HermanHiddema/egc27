@@ -5,60 +5,27 @@
     <%= link_to "← Back to hostel bookings", hostel_bookings_path, class: "text-brand-blue-600 hover:text-brand-red-600 transition" %>
   </div>
 
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
-    <div class="bg-white border border-gray-200 rounded-lg p-8 shadow-sm">
-      <h2 class="text-xl font-semibold mb-6 text-brand-blue-900">Booking details</h2>
-      <dl class="space-y-3 text-sm">
-        <div class="flex justify-between gap-4">
-          <dt class="text-neutral-500 font-medium">Arrival</dt>
-          <dd class="text-neutral-900"><%= eu_date(@hostel_booking.arrival_date, weekday: :short) %></dd>
-        </div>
-        <div class="flex justify-between gap-4">
-          <dt class="text-neutral-500 font-medium">Departure</dt>
-          <dd class="text-neutral-900"><%= eu_date(@hostel_booking.departure_date, weekday: :short) %></dd>
-        </div>
-        <div class="flex justify-between gap-4">
-          <dt class="text-neutral-500 font-medium">Nights</dt>
-          <dd class="text-neutral-900"><%= @hostel_booking.nights %></dd>
-        </div>
-        <div class="flex justify-between gap-4">
-          <dt class="text-neutral-500 font-medium">Status</dt>
-          <dd class="text-neutral-900"><%= @hostel_booking.status.humanize %></dd>
-        </div>
-      </dl>
+  <% adjusted = @purchase.adjustments.any? %>
+  <div class="grid grid-cols-1 gap-8 lg:grid-cols-2">
+    <div class="space-y-6">
+      <section class="rounded-lg border border-gray-200 bg-white p-8 shadow-sm">
+        <h2 class="mb-6 text-xl font-semibold text-brand-blue-900">Booking details</h2>
+        <%= render "stay_details", properties: @hostel_booking.attributes, unavailable_message: "Booking details are unavailable." %>
+      </section>
+      <%= render "hostel_bookings/order_details", booking: @hostel_booking, admin: false %>
     </div>
-
-    <div class="bg-white border border-gray-200 rounded-lg p-8 shadow-sm">
-      <h2 class="text-xl font-semibold mb-6 text-brand-blue-900">Payment</h2>
-
-      <%= render "price_calculation", hostel_booking: @hostel_booking %>
-
-      <% if @hostel_booking.order&.cancelled? %>
-        <div class="bg-red-50 border border-red-200 text-red-800 rounded-lg p-4">Order canceled.</div>
-      <% elsif @payment&.paid? %>
-        <div class="bg-green-50 border border-green-200 text-green-800 rounded-lg p-4">
-          Your hostel booking has been paid. Thank you!
-        </div>
-      <% elsif @payment&.status&.in?(%w[pending authorized]) %>
-        <div class="bg-brand-yellow-50 border border-brand-yellow-200 text-brand-yellow-900 rounded-lg p-4">
-          Your payment is being processed. You will receive a confirmation once it is complete.
-        </div>
-      <% elsif !@hostel_booking.payable? %>
-        <div class="bg-red-50 border border-red-200 text-red-800 rounded-lg p-4">
-          The payment for this booking was <%= @hostel_booking.status.humanize.downcase %>.
-        </div>
-      <% else %>
-        <% order_path_for_booking = @hostel_booking.order.draft? ? order_path : submitted_order_path(@hostel_booking.order) %>
-        <%= link_to "Review order total and continue to payment", order_path_for_booking,
-              class: "w-full btn-primary text-center block py-3 text-lg" %>
-        <p class="text-xs text-neutral-500 mt-3 text-center">
-          Booking prices are updated to the current pricing tier when you review the order. An active payment attempt protects its amount.
-        </p>
-        <p class="text-xs text-neutral-500 mt-2 text-center">
-          If none of the payment options offered by Mollie work for you, please see our <%= link_to "FAQ", page_path("faq"), class: "text-brand-blue-700 underline hover:text-brand-blue-800" %> for other payment options (wire transfer, pin, cash).
-        </p>
-      <% end %>
+    <div class="space-y-6">
+      <section class="rounded-lg border border-gray-200 bg-white p-8 shadow-sm">
+        <h2 class="mb-6 text-xl font-semibold text-brand-blue-900"><%= adjusted ? "Original purchase" : "Price details" %></h2>
+        <% if adjusted %>
+          <%= render "stay_details", properties: @purchase.original_properties, unavailable_message: "Original booking details are unavailable." %>
+          <p class="mt-4 border-t border-gray-200 pt-4 font-semibold">Original purchase price <%= Settlement.format_cents(@hostel_booking.product.price_cents) %></p>
+        <% else %>
+          <%= render "price_calculation", hostel_booking: @hostel_booking %>
+          <%= render "payment_actions", booking: @hostel_booking, payment: @payment %>
+        <% end %>
+      </section>
+      <%= render "shared/purchase_changes", product: @hostel_booking.product, adjustments: @purchase.adjustments if adjusted %>
     </div>
-    <%= render "hostel_bookings/order_details", booking: @hostel_booking, admin: false %>
   </div>
 </div>
