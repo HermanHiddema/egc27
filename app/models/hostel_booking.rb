@@ -53,6 +53,8 @@ class HostelBooking < ApplicationRecord
   has_one :order, through: :product
   has_many :payments, -> { order(created_at: :desc, id: :desc) }, through: :order
 
+  scope :active_bookings, -> { joins(product: :order).merge(Product.uncanceled).where(orders: { cancelled_at: nil }).where.not(orders: { status: "canceled" }) }
+
   after_create :add_to_draft_order!
   before_create :lock_price
   before_destroy :prevent_destruction_with_financial_history, prepend: true
@@ -113,6 +115,8 @@ class HostelBooking < ApplicationRecord
   end
 
   def payable?
+    return false if booking_canceled?
+
     payment = current_payment
     payment.nil? || payment.payable?
   end
@@ -123,6 +127,10 @@ class HostelBooking < ApplicationRecord
 
   def payment_status
     current_payment&.status || "unpaid"
+  end
+
+  def booking_canceled?
+    product&.canceled? || false
   end
 
   def status

@@ -1,0 +1,34 @@
+<% adjustments = product.product_adjustments.to_a %>
+<% if adjustments.any? %>
+  <section class="mt-5 space-y-3 rounded-lg border border-gray-200 bg-white p-5">
+    <h2 class="text-xl font-semibold">Product adjustment history</h2>
+    <p><strong>Current state:</strong> <%= adjustment_entitlement_summary(product, ProductAdjustmentWorkflow.current_properties(product)) %><% if product.canceled? %> <span class="font-semibold text-red-700">· Canceled</span><% end %></p>
+    <ol class="divide-y divide-gray-200">
+      <% adjustments.each do |adjustment| %>
+        <li class="space-y-1 py-3">
+          <p class="font-semibold"><%= adjustment.label %><% unless adjustment.initial_state? %> · <%= adjustment.adjustment_type.humanize %> · <%= adjustment.status.humanize %><% end %></p>
+          <% if adjustment.initial_state? %>
+            <% snapshot = adjustment.new_state %>
+            <p><%= adjustment_entitlement_summary(product, snapshot["product_properties"] || snapshot.fetch("original_state", {})) %></p>
+            <p>Original purchase price <%= Settlement.format_cents(snapshot.fetch("price_cents")) %> · <%= adjustment_pricing_basis_label(snapshot.fetch("pricing_basis")) %></p>
+          <% else %>
+            <p class="text-sm">Effective <%= adjustment.effective_date&.strftime("%d/%m/%Y") %> · Recorded <%= eu_compact_datetime(adjustment.created_at) %> by <%= adjustment.admin&.display_name %></p>
+            <% if (before = adjustment.previous_state["product_properties"]).present? %>
+              <p><strong>Previous:</strong> <%= adjustment_entitlement_summary(product, before) %></p>
+            <% end %>
+            <% if (after = adjustment.new_state["product_properties"]).present? %>
+              <p><strong>New:</strong> <%= adjustment_entitlement_summary(product, after) %><%= " · Canceled" if adjustment.new_state["canceled"] %></p>
+            <% end %>
+            <% if adjustment.reason.present? %><p><strong>Reason:</strong> <%= adjustment.reason %></p><% end %>
+            <% if adjustment.status == "applied" %>
+              <% if (difference = adjustment.calculation_inputs["reference_difference_cents"]) %>
+                <p>Reference values <%= Settlement.format_cents(adjustment.previous_state.fetch("reference_price_cents")) %> → <%= Settlement.format_cents(adjustment.new_state.fetch("reference_price_cents")) %></p>
+              <% end %>
+              <p><strong>Refund due:</strong> <%= Settlement.format_cents(adjustment.refund_cents) %><% if (percentage = adjustment.calculation_inputs["refund_percentage"]) %> (<%= percentage %>%)<% end %></p>
+            <% end %>
+          <% end %>
+        </li>
+      <% end %>
+    </ol>
+  </section>
+<% end %>

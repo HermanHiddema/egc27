@@ -41,7 +41,7 @@
         <div><dt class="font-semibold">EGD PIN</dt><dd><%= @participant.egd_pin.presence || "—" %></dd></div>
         <div><dt class="font-semibold">Rank</dt><dd><%= @participant.rank_grade.presence || "—" %></dd></div>
         <div><dt class="font-semibold">Rating</dt><dd><%= @participant.rating.presence || "—" %></dd></div>
-        <div><dt class="font-semibold">Attendance</dt><dd><%= @participant.attendance_option.present? ? CongressPassPricing.new(attendance_option: @participant.attendance_option).attendance_label : "—" %></dd></div>
+      <div><dt class="font-semibold">Attendance</dt><dd><%= CongressPassPricing.new(attendance_option: @participant.effective_attendance_option).attendance_label || "—" %></dd></div>
         <div><dt class="font-semibold">Photo consent</dt><dd><%= @participant.image_use_consent.nil? ? "—" : (@participant.image_use_consent? ? "Yes" : "No") %></dd></div>
       </dl>
     </section>

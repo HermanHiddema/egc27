@@ -158,7 +158,9 @@ class ProductAdjustment < ApplicationRecord
       errors.add(:product, "must have an initial state")
       return
     end
-    errors.add(:product, "has already been canceled") if adjustments.applied.exists?(adjustment_type: "cancellation")
+    if product.canceled? || adjustments.applied.exists?(adjustment_type: "cancellation")
+      errors.add(:product, "has already been canceled")
+    end
     errors.add(:sequence, "must be the next sequence") unless sequence == adjustments.maximum(:sequence).to_i + 1
     errors.add(:base, "An adjustment is already pending") if adjustments.actual_adjustments.exists?(status: "pending")
   end

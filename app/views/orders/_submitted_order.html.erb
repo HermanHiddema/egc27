@@ -19,9 +19,11 @@
             <div class="min-w-0 flex-1">
               <% case product.productable %>
               <% when ParticipantTicket %>
-                <% participant = product.productable.participant %>
-                <%= link_to "#{participant.first_name} #{participant.last_name}", participant_path(participant), class: "block truncate font-semibold text-brand-blue-800 hover:underline", title: "#{participant.first_name} #{participant.last_name}" %>
-                <p class="truncate text-sm text-neutral-600">Participant ticket · <%= CongressPassPricing.new(attendance_option: participant.attendance_option).attendance_label %></p>
+                <% ticket = product.productable %>
+                <% participant = ticket.participant %>
+                <%= link_to "Participant ticket ##{ticket.id}", participant_ticket_path(ticket), class: "font-semibold text-brand-blue-800 hover:underline" %>
+                for <%= link_to "#{participant.first_name} #{participant.last_name}", participant_path(participant), class: "font-semibold text-brand-blue-800 hover:underline" %>
+                <p class="truncate text-sm text-neutral-600"><%= purchase_attendance_label(ticket.attendance_option) %></p>
               <% when HostelBooking %>
                 <%= link_to "Hostel booking ##{product.productable.id} · #{eu_date_range(product.productable.arrival_date, product.productable.departure_date)}", hostel_booking_path(product.productable), class: "block truncate font-semibold text-brand-blue-800 hover:underline" %>
                 <p class="truncate text-sm text-neutral-600"><%= product.productable.nights %> nights · <%= hostel_booking_options(product.productable) %></p>
@@ -33,6 +35,9 @@
                 <%= link_to product.productable.description, participant_path(product.productable.participant), class: "block truncate font-semibold text-brand-blue-800 hover:underline" %>
                 <p class="text-sm text-neutral-600">Sponsor list: <%= product.productable.show_in_sponsor_list? ? "Yes" : "No" %></p>
               <% end %>
+              <% adjustments = product.applied_adjustments %>
+              <% cancellation = adjustments.find { |adjustment| adjustment.adjustment_type == "cancellation" } %>
+              <%= render "shared/product_adjustment_notice", product:, adjustments:, cancellation_date: cancellation&.effective_date %>
             </div>
             <span class="shrink-0 whitespace-nowrap font-medium">€ <%= format("%.2f", product.price_cents / 100.0) %></span>
           </li>

@@ -1,0 +1,8 @@
+<% if product.canceled? %>
+  <p class="font-semibold text-red-700">Item was canceled<% if cancellation_date %> on <%= tag.time(purchase_date_label(cancellation_date), datetime: cancellation_date.iso8601) %><% end %></p>
+<% else %>
+  <% changes = adjustments.select { |adjustment| adjustment.adjustment_type == "change" } %>
+  <% if changes.any? %>
+    <p class="font-semibold text-amber-800"><%= product_adjustment_item_label(product) %> was adjusted<% if changes.one? && (date = changes.first.effective_date) %> on <%= tag.time(purchase_date_label(date), datetime: date.iso8601) %><% end %></p>
+  <% end %>
+<% end %>

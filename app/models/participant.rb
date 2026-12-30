@@ -183,8 +183,8 @@ class Participant < ApplicationRecord
   def can_purchase_ticket?
     return false unless player?
     return false if valid_admission?
-    return false if participant_tickets.joins(product: { order: :payments })
-      .where(invalidated_at: nil, orders: { cancelled_at: nil }).merge(Payment.pending_or_open).exists?
+    return false if participant_tickets.eligible_for_registration_status.joins(product: { order: :payments })
+      .merge(Payment.pending_or_open).exists?
 
     true
   end
@@ -194,18 +194,18 @@ class Participant < ApplicationRecord
   end
 
   def draft_ticket
-    participant_tickets.joins(product: :order).where(orders: { status: "draft" }).order(created_at: :desc).first
+    participant_tickets.joins(product: :order).merge(Product.uncanceled).where(orders: { status: "draft" }).order(created_at: :desc).first
   end
 
   def active_ticket
     payment = pending_payment
     return if !payment || payment.order.closed?
 
-    participant_tickets.joins(:product).find_by(products: { order_id: payment.order_id }, invalidated_at: nil)
+    participant_tickets.joins(:product).merge(Product.uncanceled).find_by(products: { order_id: payment.order_id }, invalidated_at: nil)
   end
 
   def retryable_ticket
-    participant_tickets.joins(product: :order).where(orders: { status: "submitted" })
+    participant_tickets.joins(product: :order).merge(Product.uncanceled).where(orders: { status: "submitted" })
       .order(created_at: :desc).detect do |ticket|
         !ticket.order.closed? && !ticket.order.payments.blocking.exists?
       end
@@ -363,6 +363,23 @@ class Participant < ApplicationRecord
     end
   end
 
+  def effective_attendance
+    if player?
+      paid_periods = participant_tickets.filter_map do |ticket|
+        ATTENDANCE_OPTIONS[ticket.attendance_option] if ticket.valid_admission?
+      end
+      if paid_periods.any?
+        return paid_periods.first.keys.index_with { |period| paid_periods.any? { |periods| periods[period] } }
+      end
+    end
+
+    { first_week:, weekend:, second_week: }
+  end
+
+  def effective_attendance_option
+    ATTENDANCE_OPTIONS.key(effective_attendance)
+  end
+
   private
 
   # Use the same ticket precedence as current_ticket without per-participant
@@ -377,6 +394,7 @@ class Participant < ApplicationRecord
 
   def current_ticket_from_preloaded_records
     tickets = participant_tickets.to_a
+    tickets = tickets.reject { |ticket| ticket.product&.canceled? }
     draft = tickets.select { |ticket| ticket.product&.order&.draft? }.max_by(&:created_at)
     return draft if draft
 
@@ -408,6 +426,7 @@ class Participant < ApplicationRecord
     Payment.joins(:products)
       .joins("INNER JOIN participant_tickets ON participant_tickets.id = products.productable_id")
       .where(products: { productable_type: ParticipantTicket.polymorphic_name })
+      .merge(Product.uncanceled)
       .where(participant_tickets: { participant_id: id, invalidated_at: nil })
       .where(orders: { cancelled_at: nil })
       .distinct

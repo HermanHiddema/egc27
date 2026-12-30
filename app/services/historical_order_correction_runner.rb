@@ -194,7 +194,7 @@ class HistoricalOrderCorrectionRunner
       when HostelBooking
         return false unless item.user_id == user.id && item.valid?
         return false if bookings.any? { |other| other.arrival_date < item.departure_date && item.arrival_date < other.departure_date }
-        return false if user.hostel_bookings.joins(product: :order).where(orders: { cancelled_at: nil }).where.not(orders: { status: "canceled" })
+        return false if user.hostel_bookings.active_bookings
           .where.not(id: item.id).where("hostel_bookings.arrival_date < ? AND hostel_bookings.departure_date > ?", item.departure_date, item.arrival_date).exists?
         bookings << item
       when Donation
@@ -286,7 +286,7 @@ class HistoricalOrderCorrectionRunner
     replacement = case item
     when HostelBooking
       raise UnsafeRestoration, "Hostel booking #{item.id} has a different owner" unless item.user_id == user.id
-      conflicts = user.hostel_bookings.joins(product: :order).where(orders: { cancelled_at: nil }).where.not(orders: { status: "canceled" })
+      conflicts = user.hostel_bookings.active_bookings
         .where("hostel_bookings.arrival_date < ? AND hostel_bookings.departure_date > ?", item.departure_date, item.arrival_date)
       conflicts = conflicts.includes(product: { order: :payments }).order(:id).to_a
       if conflicts.any?

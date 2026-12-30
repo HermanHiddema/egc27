@@ -200,6 +200,7 @@ Rails.application.routes.draw do
   get "orders", to: "orders#index", as: :submitted_orders
   get "orders/:id", to: "orders#show_submitted", as: :submitted_order
   post "orders/:id/pay", to: "orders#pay_submitted", as: :pay_submitted_order
+  resources :participant_tickets, only: [:show]
   resources :hostel_bookings, only: [:index, :new, :create, :show, :edit, :update, :destroy] do
     member do
       post :pay
@@ -260,7 +261,11 @@ Rails.application.routes.draw do
         delete :empty
       end
       resources :participants, only: [:new, :create], controller: "order_participants"
-      resources :products, only: [:edit, :update], controller: "order_products"
+      resources :products, only: [:edit, :update], controller: "order_products" do
+        resources :adjustments, only: [:new, :create], controller: "product_adjustments" do
+          post :preview, on: :collection
+        end
+      end
       resources :payments, only: [:new, :create], controller: "order_payments"
       resource :historical_order_settlement, only: [:new, :create], controller: "historical_order_settlements"
       resources :hostel_bookings, only: [:new, :create, :edit, :update], controller: "order_hostel_bookings"

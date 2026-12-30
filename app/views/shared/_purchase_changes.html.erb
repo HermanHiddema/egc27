@@ -1,0 +1,17 @@
+<section class="rounded-lg border border-gray-200 bg-white p-8 shadow-sm">
+  <% label = product_adjustment_item_label(product) %>
+  <h2 class="mb-4 text-xl font-semibold text-brand-blue-900"><%= label %> changes</h2>
+  <ul class="list-disc space-y-2 pl-5 text-sm text-neutral-700">
+    <% adjustments.each do |adjustment| %>
+      <% canceled = adjustment.adjustment_type == "cancellation" %>
+      <li>
+        <span class="font-semibold"><%= label %> was <%= canceled ? "canceled" : "changed" %><% if (date = adjustment.effective_date) %> on <%= tag.time(purchase_date_label(date), datetime: date.iso8601) %><% end %></span>
+        <% unless canceled %>
+          <% product_change_descriptions(product, adjustment).each do |description| %>
+            <span class="block"><%= description %></span>
+          <% end %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+</section>

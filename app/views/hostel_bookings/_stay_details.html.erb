@@ -1,0 +1,17 @@
+<% arrival = purchase_date(properties["arrival_date"]) %>
+<% departure = purchase_date(properties["departure_date"]) %>
+<% if arrival && departure %>
+  <dl class="space-y-2 text-sm">
+    <div class="flex justify-between gap-4"><dt>Arrival</dt><dd class="text-right"><%= eu_date(arrival, weekday: :short) %></dd></div>
+    <div class="flex justify-between gap-4"><dt>Departure</dt><dd class="text-right"><%= eu_date(departure, weekday: :short) %></dd></div>
+    <div class="flex justify-between gap-4"><dt>Nights</dt><dd><%= (departure - arrival).to_i %></dd></div>
+    <% HostelPricing::ROOM_TYPES.each do |field, room| %>
+      <% if properties[field].to_i.positive? %>
+        <div class="flex justify-between gap-4"><dt><%= room.fetch(:label) %></dt><dd><%= properties[field] %></dd></div>
+      <% end %>
+    <% end %>
+    <div class="flex justify-between gap-4"><dt>Breakfasts per night</dt><dd><%= properties["breakfasts"] || "—" %></dd></div>
+  </dl>
+<% else %>
+  <p class="text-sm text-neutral-600"><%= unavailable_message %></p>
+<% end %>

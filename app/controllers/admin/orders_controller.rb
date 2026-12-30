@@ -219,7 +219,7 @@ class Admin::OrdersController < ApplicationController
   end
 
   def show
-    @order = Order.includes(:user, :products, :payments, :versions).find(params[:id])
+    @order = Order.includes(:user, { products: :product_adjustments }, :payments, :versions).find(params[:id])
     @products = @order.products_for_display
     @payments = @order.payments.order(created_at: :desc, id: :desc)
     load_order_history(@order.id)

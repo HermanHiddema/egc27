@@ -3,6 +3,7 @@
 # Table name: products
 #
 #  id               :bigint           not null, primary key
+#  canceled_at      :datetime
 #  price_cents      :integer          not null
 #  productable_type :string           not null
 #  created_at       :datetime         not null
@@ -25,6 +26,7 @@ class Product < ApplicationRecord
   belongs_to :order, inverse_of: :products
   belongs_to :productable, polymorphic: true
   has_many :product_adjustments, -> { order(:sequence) }, inverse_of: :product, dependent: :restrict_with_error
+  scope :uncanceled, -> { where(canceled_at: nil) }
 
   around_save :with_order_lock
   around_destroy :with_order_lock
@@ -44,6 +46,14 @@ class Product < ApplicationRecord
 
   def amount_cents
     price_cents
+  end
+
+  def canceled?
+    canceled_at.present?
+  end
+
+  def applied_adjustments
+    product_adjustments.select { |adjustment| adjustment.status == "applied" && !adjustment.initial_state? }
   end
 
   def reprice!(new_price_cents)

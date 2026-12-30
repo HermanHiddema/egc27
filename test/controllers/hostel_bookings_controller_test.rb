@@ -1,7 +1,9 @@
 require "test_helper"
+require_relative "../support/product_adjustment_records"
 require "ostruct"
 
 class HostelBookingsControllerTest < ActionDispatch::IntegrationTest
+  include ProductAdjustmentRecords
   include ActiveSupport::Testing::TimeHelpers
 
   def booking_params(**overrides)
@@ -210,7 +212,7 @@ class HostelBookingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
-  test "show lists the price calculation without a redundant booking summary" do
+  test "show separates the current stay and the price details for a booking without changes" do
     booking = nil
     travel_to Time.zone.local(2026, 12, 1) do
       booking = create_booking(single_rooms: 1, double_rooms: 0, mixed_dorm_beds: 2, breakfasts: 2)
@@ -220,7 +222,11 @@ class HostelBookingsControllerTest < ActionDispatch::IntegrationTest
     get hostel_booking_path(booking)
 
     assert_response :success
-    assert_select "#booked-items", count: 0
+    assert_select "h2", text: "Price details"
+    assert_select "h2", text: "Original purchase", count: 0
+    assert_select "h2", text: "Booking changes", count: 0
+    assert_select "dt", text: "1-person room"
+    assert_select "dt", text: "Breakfasts per night"
     assert_select "td", text: "1 × 1-person room × 2 nights × € 69.00"
     assert_select "td", text: "€ 138.00"
     assert_select "td", text: "2 × mixed dorm bed × 2 nights × € 29.00"
@@ -228,6 +234,45 @@ class HostelBookingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: "2 × Breakfast buffet × 2 nights × € 9.85"
     assert_select "td", text: "€ 39.40"
     assert_select "tfoot td", text: "€ 293.40"
+  end
+
+  test "show separates reduced entitlements from original purchase and dated changes" do
+    booking = create_booking(single_rooms: 2, double_rooms: 0, breakfasts: 2)
+    pay_adjustment_order(booking.order)
+    product = booking.product
+    original_price = Settlement.format_cents(product.price_cents)
+    workflow = ProductAdjustmentWorkflow.new(product:, admin: users(:admin))
+    preview = workflow.preview(type: "change", effective_date: Date.new(2027, 3, 15),
+      changes: { arrival_date: (booking.arrival_date + 1).iso8601, single_rooms: 1, breakfasts: 1 })
+    workflow.apply!(workflow.confirmation_for(preview))
+    sign_in booking.user
+
+    get submitted_order_path(booking.order)
+    assert_response :success
+    assert_select ".text-amber-800", text: "Booking was adjusted on 15/03/2027"
+
+    get hostel_booking_path(booking)
+    assert_response :success
+    assert_select "section:has(h2:contains('Booking details'))" do
+      assert_select "dt", text: "Arrival"
+      assert_select "dt", text: "Departure"
+      assert_select "dt", text: "Nights"
+      assert_select "dt", text: "1-person room"
+      assert_select "dt", text: "Breakfasts per night"
+      assert_select "dd", text: "1", count: 3
+    end
+    assert_select "section:has(h2:contains('Original purchase'))" do
+      assert_select "dd", text: "2", count: 3
+      assert_select "p", text: "Original purchase price #{original_price}"
+    end
+    assert_select "section:has(h2:contains('Booking changes')) li", count: 1 do
+      assert_select "span.font-semibold", text: "Booking was changed on 15/03/2027"
+      assert_select "span.block", text: "2 × 1-person room → 1 × 1-person room"
+      assert_select "span.block", text: "2 breakfasts → 1 breakfast per night"
+      assert_select "span.block", text: /Arrival date:.*→/
+    end
+    assert_select "h2", text: "Order and payment"
+    assert_select "a[href=?]", submitted_order_path(booking.order)
   end
 
   test "new has an element for the live price calculation" do

@@ -5,8 +5,10 @@
       <h2 class="text-xl font-semibold mb-6 text-brand-blue-900">Booking details</h2>
       <p class="mb-3"><strong>User:</strong> <%= @hostel_booking.user.display_name %> (<%= @hostel_booking.user.email %>)</p>
       <p><%= eu_date_range(@hostel_booking.arrival_date, @hostel_booking.departure_date) %> · <%= pluralize(@hostel_booking.nights, "night") %> · <%= pluralize(@hostel_booking.beds, "bed") %></p>
-      <div class="mt-6"><%= render "hostel_bookings/price_calculation", hostel_booking: @hostel_booking %></div>
+      <div class="mt-6"><%= render "hostel_bookings/price_calculation", hostel_booking: @hostel_booking, admin: true %></div>
+      <%= render "admin/product_adjustments/actions", product: @hostel_booking.product, origin: "product" if @hostel_booking.product %>
     </div>
     <%= render "hostel_bookings/order_details", booking: @hostel_booking, admin: true %>
   </div>
+  <%= render "admin/product_adjustments/history", product: @hostel_booking.product if @hostel_booking.product %>
 </div>

@@ -1,0 +1,22 @@
+<% if booking.booking_canceled? %>
+  <div class="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">Booking canceled.</div>
+<% elsif booking.order&.cancelled? %>
+  <div class="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">Order canceled.</div>
+<% elsif payment&.paid? %>
+  <div class="rounded-lg border border-green-200 bg-green-50 p-4 text-green-800">Your hostel booking has been paid. Thank you!</div>
+<% elsif payment&.status&.in?(%w[pending authorized]) %>
+  <div class="rounded-lg border border-brand-yellow-200 bg-brand-yellow-50 p-4 text-brand-yellow-900">
+    Your payment is being processed. You will receive a confirmation once it is complete.
+  </div>
+<% elsif !booking.payable? %>
+  <div class="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">The payment for this booking was <%= booking.status.humanize.downcase %>.</div>
+<% else %>
+  <% order_path_for_booking = booking.order.draft? ? order_path : submitted_order_path(booking.order) %>
+  <%= link_to "Review order total and continue to payment", order_path_for_booking, class: "w-full btn-primary text-center block py-3 text-lg" %>
+  <p class="mt-3 text-center text-xs text-neutral-500">
+    Booking prices are updated to the current pricing tier when you review the order. An active payment attempt protects its amount.
+  </p>
+  <p class="mt-2 text-center text-xs text-neutral-500">
+    If none of the payment options offered by Mollie work for you, please see our <%= link_to "FAQ", page_path("faq"), class: "text-brand-blue-700 underline hover:text-brand-blue-800" %> for other payment options (wire transfer, pin, cash).
+  </p>
+<% end %>

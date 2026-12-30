@@ -27,6 +27,9 @@
                       <% membership = product.productable %>
                       <%= link_to "#{membership.tier.capitalize} Friends membership", friend_membership_path(membership), class: "text-brand-blue-700 hover:underline" %> for <%= link_to "#{membership.participant.first_name} #{membership.participant.last_name}", participant_path(membership.participant), class: "text-brand-blue-700 hover:underline" %>
                     <% else %><%= summary %><% end %>
+                    <% if product.canceled? %>
+                      <%= render "orders/product_cancellation", effective_date: @product_cancellation_dates[product.id], in_list: true %>
+                    <% end %>
                   </li>
                 <% end %>
               </ul>
