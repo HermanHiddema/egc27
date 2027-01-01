@@ -263,7 +263,8 @@ Rails.application.routes.draw do
       resources :participants, only: [:new, :create], controller: "order_participants"
       resources :products, only: [:edit, :update], controller: "order_products" do
         resources :adjustments, only: [:new, :create], controller: "product_adjustments" do
-          match :preview, via: [:get, :post], on: :collection
+          post :preview, on: :collection
+          get :preview, action: :return_to_order, as: nil, on: :collection
         end
       end
       resources :payments, only: [:new, :create], controller: "order_payments"

@@ -27,9 +27,11 @@ class Admin::ProductAdjustmentsController < ApplicationController
     @form = Form.new(defaults.merge("effective_date" => Date.current))
   end
 
-  def preview
-    return redirect_to helpers.admin_order_product_return_path(@product) if request.get?
+  def return_to_order
+    redirect_to helpers.admin_order_product_return_path(@product)
+  end
 
+  def preview
     input = params.expect(adjustment: [:effective_date, :reason, *change_fields])
     dates = [:effective_date] + (change_fields & [:arrival_date, :departure_date])
     input = normalize_european_dates(input, dates:)

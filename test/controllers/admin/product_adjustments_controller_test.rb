@@ -213,6 +213,23 @@ class Admin::ProductAdjustmentsControllerTest < ActionDispatch::IntegrationTest
     assert_nil @product.reload.canceled_at
   end
 
+  test "GET and HEAD requests to a cancellation preview return to the Order" do
+    token = preview("cancellation")
+    post apply_path("cancellation"), params: { confirmation: token }
+    assert_response :see_other
+
+    filters = { sort: "order_id", status: ["paid"] }
+    path = preview_path("cancellation", **filters)
+    destination = admin_order_path(@order, anchor: "product-#{@product.id}", **filters)
+    assert_no_difference "ProductAdjustment.count" do
+      get path
+      assert_redirected_to destination
+      head path
+      assert_redirected_to destination
+      assert_empty response.body
+    end
+  end
+
   test "invalid dates and forbidden entitlement fields are rejected on preview" do
     post preview_path("change"), params: { adjustment: { effective_date: "31/02/2027", attendance_option: "weekend_only" } }
     assert_response :unprocessable_entity
