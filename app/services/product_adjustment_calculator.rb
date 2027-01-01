@@ -6,7 +6,6 @@ class ProductAdjustmentCalculator
 
   ROOM_TYPES = HostelPricing::ROOM_TYPES.keys.freeze
   PRODUCT_TYPES = %w[ParticipantTicket HostelBooking Donation FriendMembership].freeze
-  HOSTEL_CHANGE_FIELDS = (%w[arrival_date departure_date breakfasts] + ROOM_TYPES).freeze
 
   def self.call(snapshot:, current_state:, new_state:, effective_date:, paid_adjustments_cents: 0, refunded_cents: 0,
     reserved_refund_cents: 0)
@@ -121,21 +120,16 @@ class ProductAdjustmentCalculator
   end
 
   def validate_change!(type)
-    allowed = type == "ParticipantTicket" ? %w[attendance_option] : HOSTEL_CHANGE_FIELDS
+    allowed = type == "ParticipantTicket" ? %w[attendance_option] : HostelBooking::ADJUSTMENT_FIELDS
     keys = @current.keys | @new.keys
     raise ArgumentError, "unsupported entitlement change" if keys.any? { |key| !allowed.include?(key) && @current[key] != @new[key] }
-    if type == "HostelBooking" && ROOM_TYPES.any? { |key| @new.fetch(key) > @current.fetch(key) }
-      raise ArgumentError, "room quantities cannot increase"
-    end
   end
 
   def validate_fixed_properties!(type, original, current)
-    editable = type == "ParticipantTicket" ? %w[attendance_option] : HOSTEL_CHANGE_FIELDS
+    # Earlier hostel adjustments may have changed the current room configuration.
+    allowed_differences = type == "ParticipantTicket" ? %w[attendance_option] : HostelBooking::ADJUSTMENT_FIELDS + ROOM_TYPES
     keys = original.keys | current.keys
-    raise ArgumentError, "current entitlement differs from original category" if keys.any? { |key| !editable.include?(key) && original[key] != current[key] }
-    if type == "HostelBooking" && ROOM_TYPES.any? { |key| quantity!(current.fetch(key)) > quantity!(original.fetch(key)) }
-      raise ArgumentError, "current room quantities exceed the original booking"
-    end
+    raise ArgumentError, "current entitlement differs from original category" if keys.any? { |key| !allowed_differences.include?(key) && original[key] != current[key] }
   end
 
   def cents!(value)

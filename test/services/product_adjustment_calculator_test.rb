@@ -114,15 +114,30 @@ class ProductAdjustmentCalculatorTest < ActiveSupport::TestCase
     end
   end
 
-  test "rejects a changed original room quantity even on cancellation" do
+  test "hostel calculations use changed historical room types and reject a new room reduction" do
     state = { arrival_date: "2027-07-24", departure_date: "2027-07-26", breakfasts: 0,
-      single_rooms: 1, double_rooms: 0, six_person_rooms: 0, mixed_dorm_beds: 0, female_dorm_beds: 0 }
-    snapshot = { product_type: "HostelBooking", currency: "EUR", price_cents: 13800, product_properties: state,
+      single_rooms: 2, double_rooms: 0, six_person_rooms: 0, mixed_dorm_beds: 0, female_dorm_beds: 0 }
+    snapshot = { product_type: "HostelBooking", currency: "EUR", price_cents: 27_600, product_properties: state,
       pricing_basis: { room_prices_cents: { single_rooms: 6900, double_rooms: 7900, six_person_rooms: 16500,
         mixed_dorm_beds: 2900, female_dorm_beds: 2900 }, breakfast_price_cents: 985 } }
+    current = state.merge(single_rooms: 0, double_rooms: 1)
+    date = Date.new(2027, 3, 15)
+    result = ProductAdjustmentCalculator.call(snapshot:, current_state: current,
+      new_state: current.merge(departure_date: "2027-07-25"), effective_date: date)
+    assert_equal [15_800, 7900, 3950], [result.current_value_cents, result.new_value_cents, result.refund_cents]
+
+    cancellation = ProductAdjustmentCalculator.call(snapshot:, current_state: current, new_state: nil, effective_date: date)
+    assert_equal 7900, cancellation.refund_cents
+
     assert_raises(ArgumentError) do
-      ProductAdjustmentCalculator.call(snapshot:, current_state: state.merge(single_rooms: 2),
-        new_state: nil, effective_date: Date.new(2027, 1, 1))
+      ProductAdjustmentCalculator.call(snapshot:, current_state: state, new_state: state.merge(single_rooms: 1), effective_date: date)
     end
+    assert_raises(ArgumentError) do
+      ProductAdjustmentCalculator.call(snapshot:, current_state: current, new_state: state.merge(single_rooms: 1), effective_date: date)
+    end
+    error = assert_raises(ArgumentError) do
+      ProductAdjustmentCalculator.call(snapshot:, current_state: state.merge(single_rooms: 3), new_state: nil, effective_date: date)
+    end
+    assert_equal "current entitlement exceeds paid contributions", error.message
   end
 end

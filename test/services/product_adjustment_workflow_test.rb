@@ -128,28 +128,34 @@ class ProductAdjustmentWorkflowTest < ActiveSupport::TestCase
     end
   end
 
-  test "hostel change reduces accommodation and breakfasts at original rates and allows further reduction" do
-    booking = hostel_booking
+  test "hostel changes shorten stays and reduce breakfasts at original rates without changing rooms" do
+    booking = nil
+    travel_to(Date.new(2027, 1, 15)) { booking = hostel_booking }
     product = booking.product
     initial = product.product_adjustments.find_by!(sequence: 0).new_state
     facts = financial_values(product)
     old_booking_amount = booking.amount_cents
     old_rates = booking.attributes.slice("single_room_price_cents", "female_dorm_bed_price_cents", "priced_on")
+    rooms = booking.attributes.slice(*HostelBooking::ROOM_TYPES)
     workflow = ProductAdjustmentWorkflow.new(product:, admin: users(:admin))
-    date = Date.new(2027, 5, 1)
 
-    first = apply(workflow, "change", date, "arrival_date" => "2027-07-26", "single_rooms" => 1,
-      "female_dorm_beds" => 0, "breakfasts" => 1)
-    assert_equal 2 * (old_rates.fetch("single_room_price_cents") + 985), first.new_state["reference_price_cents"]
-    assert_equal RefundPolicy.refund_cents(amount_cents: old_booking_amount - first.new_state["reference_price_cents"], effective_date: date),
-      first.refund_cents
-    assert_equal 1, booking.reload.single_rooms
-    assert_equal 0, booking.female_dorm_beds
+    first = apply(workflow, "change", Date.new(2027, 3, 15), "arrival_date" => "2027-07-26", "breakfasts" => 1)
+    assert_equal [74_680, 35_370, 19_655], [first.previous_state["reference_price_cents"], first.new_state["reference_price_cents"], first.refund_cents]
+    assert_equal rooms, first.previous_state.fetch("product_properties").slice(*rooms.keys)
+    assert_equal rooms, first.new_state.fetch("product_properties").slice(*rooms.keys)
+    assert_equal rooms, booking.reload.attributes.slice(*rooms.keys)
     assert_equal 1, booking.breakfasts
     assert_equal 2, booking.nights
-    second = apply(workflow, "change", Date.new(2027, 7, 1), "departure_date" => "2027-07-27", "breakfasts" => 0)
-    assert_equal 0, second.refund_cents
-    assert_equal old_rates.fetch("single_room_price_cents"), second.new_state["reference_price_cents"]
+
+    second = apply(workflow, "change", Date.new(2027, 5, 1), "breakfasts" => 0)
+    assert_equal [35_370, 33_400, 493], [second.previous_state["reference_price_cents"], second.new_state["reference_price_cents"], second.refund_cents]
+    assert_equal 2, booking.reload.nights
+    assert_equal 0, booking.breakfasts
+
+    third = apply(workflow, "change", Date.new(2027, 7, 1), "departure_date" => "2027-07-27")
+    assert_equal [33_400, 16_700, 0], [third.previous_state["reference_price_cents"], third.new_state["reference_price_cents"], third.refund_cents]
+    assert_equal 1, booking.reload.nights
+    assert_equal rooms, booking.attributes.slice(*rooms.keys)
     assert_equal facts, financial_values(product)
     assert_equal old_booking_amount, booking.reload.amount_cents
     assert_equal old_rates, booking.attributes.slice(*old_rates.keys)
@@ -157,19 +163,37 @@ class ProductAdjustmentWorkflowTest < ActiveSupport::TestCase
     assert_includes HostelBooking.active_bookings, booking
   end
 
-  test "hostel rejects extensions exchanges quantity increases and invalid reduced stays" do
+  test "hostel rejects shifts extensions invalid stays and invalid breakfast quantities" do
     booking = hostel_booking
     workflow = ProductAdjustmentWorkflow.new(product: booking.product, admin: users(:admin))
-    invalid_changes = [
-      { departure_date: "2027-08-03" }, { arrival_date: "2027-07-23" }, { arrival_date: "2027-07-28" },
-      { single_rooms: 0, female_dorm_beds: 0 }, { single_rooms: 1, female_dorm_beds: 0 },
-      { single_rooms: 0, double_rooms: 1 }, { female_dorm_beds: 2 }, { breakfasts: 3 },
-      { single_rooms: 2 }, { single_rooms: "1.5" }, { breakfasts: -1 }
-    ]
-    invalid_changes.each do |changes|
-      assert_raises(ProductAdjustmentWorkflow::Invalid, changes.inspect) do
+    {
+      { departure_date: "2027-08-03" } => /within the current stay/,
+      { arrival_date: "2027-07-29", departure_date: "2027-07-30" } => /within the current stay/,
+      { arrival_date: "2027-07-23" } => /can not be before 24 July 2027/,
+      { departure_date: "2027-08-09" } => /can not be after 8 August 2027/,
+      { arrival_date: "2027-07-28" } => /must be after the arrival date/,
+      { arrival_date: "2027-07-29" } => /must be after the arrival date/,
+      { breakfasts: 3 } => /Breakfast quantities can only decrease/,
+      { breakfasts: 4, arrival_date: "2027-07-25" } => /can not be more than the number of beds \(3\)/,
+      { breakfasts: -1 } => /must be a whole number/,
+      { breakfasts: 2 } => /Reduce at least one part/
+    }.each do |changes, message|
+      error = assert_raises(ProductAdjustmentWorkflow::Invalid, changes.inspect) do
         workflow.preview(type: "change", effective_date: Date.current, changes:)
       end
+      assert_match message, error.message
+    end
+    assert_equal 1, booking.product.product_adjustments.count
+  end
+
+  test "hostel rejects room changes even when they accompany a shorter stay" do
+    booking = hostel_booking
+    workflow = ProductAdjustmentWorkflow.new(product: booking.product, admin: users(:admin))
+    [{ single_rooms: 1 }, { female_dorm_beds: 0, mixed_dorm_beds: 1 }, { double_rooms: 1 }].each do |rooms|
+      error = assert_raises(ProductAdjustmentWorkflow::Invalid) do
+        workflow.preview(type: "change", effective_date: Date.current, changes: rooms.merge(arrival_date: "2027-07-25"))
+      end
+      assert_equal "Only stay dates and breakfasts can change.", error.message
     end
     assert_equal 1, booking.product.product_adjustments.count
   end

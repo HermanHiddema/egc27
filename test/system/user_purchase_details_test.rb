@@ -14,7 +14,7 @@ class UserPurchaseDetailsTest < ApplicationSystemTestCase
     booking = participant.user.hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24),
       departure_date: Date.new(2027, 7, 28), single_rooms: 2, breakfasts: 2)
     pay_adjustment_order(ticket.order)
-    [[ticket, { attendance_option: "weekend_only" }], [booking, { single_rooms: 1, breakfasts: 1 }]].each do |item, changes|
+    [[ticket, { attendance_option: "weekend_only" }], [booking, { arrival_date: "2027-07-25", breakfasts: 1 }]].each do |item, changes|
       workflow = ProductAdjustmentWorkflow.new(product: item.product, admin: users(:admin))
       preview = workflow.preview(type: "change", effective_date: Date.new(2027, 3, 15), changes:)
       workflow.apply!(workflow.confirmation_for(preview))
@@ -38,7 +38,8 @@ class UserPurchaseDetailsTest < ApplicationSystemTestCase
     assert_text "Order and payment"
     assert_text "Original purchase"
     assert_text "Booking was changed on 15/03/2027"
-    assert_text "2 × 1-person room → 1 × 1-person room"
+    assert_text "Arrival date: 24/07/2027 → 25/07/2027"
+    assert_text "2 breakfasts → 1 breakfast per night"
   ensure
     page.current_window.resize_to(*original_size) if original_size
   end

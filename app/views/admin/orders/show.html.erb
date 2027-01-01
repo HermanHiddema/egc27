@@ -45,24 +45,25 @@
 
   <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mb-6">
     <h2 class="text-xl font-semibold mb-4">Products</h2>
+    <% detail_navigation = admin_order_product_detail_params %>
     <ul class="divide-y divide-gray-200">
       <% @products.each do |product| %>
         <li id="product-<%= product.id %>" class="py-4 flex flex-wrap justify-between gap-4">
           <div>
             <% if product.productable.is_a?(ParticipantTicket) %>
               <% participant = product.productable.participant %>
-              <%= link_to "Participant ticket ##{product.productable.id}", admin_participant_ticket_path(product.productable), class: "font-semibold text-brand-blue-700 underline" %> for <%= link_to "#{participant.first_name} #{participant.last_name}", admin_participant_path(participant), class: "font-semibold text-brand-blue-700 underline" %>
+              <%= link_to "Participant ticket ##{product.productable.id}", admin_participant_ticket_path(product.productable, **detail_navigation), class: "font-semibold text-brand-blue-700 underline" %> for <%= link_to "#{participant.first_name} #{participant.last_name}", admin_participant_path(participant), class: "font-semibold text-brand-blue-700 underline" %>
               <p class="text-sm text-neutral-600"><%= adjustment_attendance_label(product.productable.attendance_option) %> · age <%= participant.age_group %></p>
               <% if product.productable.invalidated_at %><p class="text-sm text-neutral-600">Ticket invalidated <%= l(product.productable.invalidated_at, format: :long) %></p><% end %>
             <% elsif product.productable.is_a?(HostelBooking) %>
-              <%= link_to "Hostel booking ##{product.productable.id}", admin_hostel_booking_path(product.productable), class: "font-semibold text-brand-blue-700 underline" %>
+              <%= link_to "Hostel booking ##{product.productable.id}", admin_hostel_booking_path(product.productable, **detail_navigation), class: "font-semibold text-brand-blue-700 underline" %>
               <p class="text-sm text-neutral-600"><%= eu_date_range(product.productable.arrival_date, product.productable.departure_date) %> · <%= hostel_booking_options(product.productable) %></p>
             <% elsif product.productable.is_a?(FriendMembership) %>
               <% membership = product.productable %>
-              <%= link_to "#{membership.tier.capitalize} Friends membership", admin_friend_membership_path(membership), class: "font-semibold text-brand-blue-700 underline" %> for <%= link_to "#{membership.participant.first_name} #{membership.participant.last_name}", admin_participant_path(membership.participant), class: "font-semibold text-brand-blue-700 underline" %>
+              <%= link_to "#{membership.tier.capitalize} Friends membership", admin_friend_membership_path(membership, **detail_navigation), class: "font-semibold text-brand-blue-700 underline" %> for <%= link_to "#{membership.participant.first_name} #{membership.participant.last_name}", admin_participant_path(membership.participant), class: "font-semibold text-brand-blue-700 underline" %>
             <% elsif product.productable.is_a?(Donation) %>
               <% donation = product.productable %>
-              <%= link_to "Donation ##{donation.id}", admin_donation_path(donation), class: "font-semibold text-brand-blue-700 underline" %> for <%= link_to "#{donation.participant.first_name} #{donation.participant.last_name}", admin_participant_path(donation.participant), class: "font-semibold text-brand-blue-700 underline" %>
+              <%= link_to "Donation ##{donation.id}", admin_donation_path(donation, **detail_navigation), class: "font-semibold text-brand-blue-700 underline" %> for <%= link_to "#{donation.participant.first_name} #{donation.participant.last_name}", admin_participant_path(donation.participant), class: "font-semibold text-brand-blue-700 underline" %>
             <% end %>
           </div>
           <div class="ml-auto space-y-2 text-right">
@@ -111,7 +112,7 @@
     <% end %>
   </section>
 
-  <%= render "history" %>
+  <%= render "history", from_order: true %>
 </div>
 <%= render "admin/orders/cancellation_dialog" %>
 

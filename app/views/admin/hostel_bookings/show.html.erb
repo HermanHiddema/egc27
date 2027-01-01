@@ -1,5 +1,12 @@
 <div class="container-wide py-12">
-  <div class="flex justify-between items-center mb-8 gap-4"><h1 class="text-4xl font-bold">Hostel booking #<%= @hostel_booking.id %></h1><%= link_to "← Back to hostel bookings", admin_hostel_bookings_path(**@overview_params), class: "text-brand-blue-600 hover:text-brand-red-600" %></div>
+  <div class="flex justify-between items-center mb-8 gap-4">
+    <h1 class="text-4xl font-bold">Hostel booking #<%= @hostel_booking.id %></h1>
+    <% if params[:from_order] == "1" && @hostel_booking.product %>
+      <%= link_to "Back to Order", admin_order_product_return_path(@hostel_booking.product), class: "text-brand-blue-600 hover:text-brand-red-600" %>
+    <% else %>
+      <%= link_to "← Back to hostel bookings", admin_hostel_bookings_path(**@overview_params), class: "text-brand-blue-600 hover:text-brand-red-600" %>
+    <% end %>
+  </div>
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
     <div class="bg-white border border-gray-200 rounded-lg p-8 shadow-sm">
       <h2 class="text-xl font-semibold mb-6 text-brand-blue-900">Booking details</h2>
@@ -8,7 +15,7 @@
       <div class="mt-6"><%= render "hostel_bookings/price_calculation", hostel_booking: @hostel_booking, admin: true %></div>
       <%= render "admin/product_adjustments/actions", product: @hostel_booking.product, origin: "product" if @hostel_booking.product %>
     </div>
-    <%= render "hostel_bookings/order_details", booking: @hostel_booking, admin: true %>
+    <%= render "hostel_bookings/order_details", booking: @hostel_booking, admin: true, refund_due_cents: @refund_due_cents %>
   </div>
   <%= render "admin/product_adjustments/history", product: @hostel_booking.product if @hostel_booking.product %>
 </div>

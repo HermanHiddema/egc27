@@ -3,7 +3,6 @@ class ProductAdjustmentWorkflow
 
   Preview = Data.define(:type, :effective_date, :reason, :changes, :previous_state, :new_state, :calculation_inputs,
     :refund_cents, :original_price_cents, :sequence)
-  HOSTEL_FIELDS = (%w[arrival_date departure_date breakfasts] + HostelBooking::ROOM_TYPES).freeze
   PREVIEW_PURPOSE = :product_adjustment_preview
   STALE_PREVIEW = "This preview is no longer current. Review the adjustment again."
 
@@ -23,8 +22,7 @@ class ProductAdjustmentWorkflow
     item = product.productable
     case item
     when ParticipantTicket then attendance_options(item).any?
-    when HostelBooking
-      item.nights > 1 || item.breakfasts.positive? || HostelBooking::ROOM_TYPES.sum { |key| item[key] } > 1
+    when HostelBooking then item.nights > 1 || item.breakfasts.positive?
     else false
     end
   end
@@ -34,7 +32,7 @@ class ProductAdjustmentWorkflow
     case item
     when ParticipantTicket
       { "participant_id" => item.participant_id, "attendance_option" => item.attendance_option, "age_group" => item.participant.age_group }
-    when HostelBooking then item.attributes.slice("user_id", *HOSTEL_FIELDS).as_json
+    when HostelBooking then item.attributes.slice("user_id", *HostelBooking::ADJUSTMENT_FIELDS, *HostelBooking::ROOM_TYPES).as_json
     when Donation then item.attributes.slice("participant_id", "show_in_sponsor_list")
     when FriendMembership then item.attributes.slice("participant_id", "tier", "benefits_version", "show_in_sponsor_list", "show_badge")
     end
@@ -232,7 +230,9 @@ class ProductAdjustmentWorkflow
   end
 
   def hostel_changes(booking, changes, current, original)
-    raise Invalid, "Only stay dates, room or bed quantities, and breakfasts can change." if (changes.keys - HOSTEL_FIELDS).any?
+    if (changes.keys - HostelBooking::ADJUSTMENT_FIELDS).any?
+      raise Invalid, "Only stay dates and breakfasts can change."
+    end
 
     normalized = changes.to_h do |field, value|
       if field.in?(%w[arrival_date departure_date])
@@ -246,6 +246,8 @@ class ProductAdjustmentWorkflow
     end
     proposed = booking.dup
     proposed.assign_attributes(normalized)
+    raise Invalid, proposed.errors.full_messages.to_sentence unless proposed.valid?
+
     if proposed.arrival_date < booking.arrival_date || proposed.departure_date > booking.departure_date
       raise Invalid, "The new dates must be within the current stay."
     end
@@ -253,10 +255,7 @@ class ProductAdjustmentWorkflow
         proposed.departure_date > Date.iso8601(original.fetch("departure_date"))
       raise Invalid, "The new dates must be within the originally booked stay."
     end
-    if (HostelBooking::ROOM_TYPES + ["breakfasts"]).any? { |field| proposed[field] > booking[field] }
-      raise Invalid, "Room, bed, and breakfast quantities can only decrease."
-    end
-    raise Invalid, proposed.errors.full_messages.to_sentence unless proposed.valid?
+    raise Invalid, "Breakfast quantities can only decrease." if proposed.breakfasts > booking.breakfasts
     raise Invalid, "Reduce at least one part of the booking." if normalized.all? { |field, value| value == current.fetch(field) }
 
     normalized

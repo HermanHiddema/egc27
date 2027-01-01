@@ -142,7 +142,7 @@ class FriendMembershipsControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:admin)
     get admin_order_path(order)
     assert_response :success
-    assert_select "a[href=?]", admin_friend_membership_path(membership), text: "White Friends membership"
+    assert_select "a[href=?]", admin_friend_membership_path(membership, from_order: "1"), text: "White Friends membership"
     assert_select "a[href=?]", admin_participant_path(@participant), text: "Alice Smith"
   end
 

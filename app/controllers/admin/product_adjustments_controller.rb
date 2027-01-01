@@ -11,7 +11,6 @@ class Admin::ProductAdjustmentsController < ApplicationController
     attribute :arrival_date, :date
     attribute :departure_date, :date
     attribute :breakfasts, :string
-    HostelBooking::ROOM_TYPES.each { |room| attribute room, :string }
   end
 
   before_action :require_admin!
@@ -29,6 +28,8 @@ class Admin::ProductAdjustmentsController < ApplicationController
   end
 
   def preview
+    return redirect_to helpers.admin_order_product_return_path(@product) if request.get?
+
     input = params.expect(adjustment: [:effective_date, :reason, *change_fields])
     dates = [:effective_date] + (change_fields & [:arrival_date, :departure_date])
     input = normalize_european_dates(input, dates:)
@@ -72,7 +73,7 @@ class Admin::ProductAdjustmentsController < ApplicationController
 
     case @product.productable
     when ParticipantTicket then [:attendance_option]
-    when HostelBooking then ProductAdjustmentWorkflow::HOSTEL_FIELDS.map(&:to_sym)
+    when HostelBooking then HostelBooking::ADJUSTMENT_FIELDS.map(&:to_sym)
     else []
     end
   end
@@ -80,7 +81,7 @@ class Admin::ProductAdjustmentsController < ApplicationController
   def defaults
     case @product.productable
     when ParticipantTicket then { "attendance_option" => @product.productable.attendance_option }
-    when HostelBooking then @product.productable.attributes.slice(*ProductAdjustmentWorkflow::HOSTEL_FIELDS)
+    when HostelBooking then @product.productable.attributes.slice(*HostelBooking::ADJUSTMENT_FIELDS)
     else {}
     end
   end

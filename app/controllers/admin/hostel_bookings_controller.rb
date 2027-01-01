@@ -29,6 +29,7 @@ class Admin::HostelBookingsController < ApplicationController
 
   def show
     @hostel_booking = HostelBooking.includes(:user, product: :product_adjustments, order: :payments).find(params[:id])
+    @refund_due_cents = @hostel_booking.product&.total_refund_due_cents
   end
 
   private

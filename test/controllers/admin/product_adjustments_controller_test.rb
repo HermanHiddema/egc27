@@ -51,8 +51,13 @@ class Admin::ProductAdjustmentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 19_000, @order.reload.total_cents
     assert_equal 0, payments(:manual_payment).reload.amount_refunded_cents
 
+    ProductAdjustment.create_next!(product: @product, adjustment_type: "change", status: "abandoned", admin: @admin,
+      effective_date: Date.new(2027, 3, 16), refund_cents: 500)
     get admin_participant_ticket_path(@product.productable)
     assert_response :success
+    assert_select "p", text: "Original purchase price: € 190.00" do
+      assert_select "+ p", text: "Total refund due: € 30.00"
+    end
     assert_select "li", text: /Initial state.*All events/
     assert_select "li", text: /Adjustment 1.*Shorter visit/m
     assert_select "p", text: /Refund due.*30/
@@ -124,6 +129,53 @@ class Admin::ProductAdjustmentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a", text: "Cancel Product", count: 0
     assert_select "a", text: "Change Product", count: 0
     assert_select "strong", text: "Not valid"
+    assert_select "strong", text: "Total refund due:", count: 0
+  end
+
+  test "Friends detail pages show each Product refund above its Order and membership history last" do
+    with_friends_enabled do
+      participant = participants(:four)
+      user = participant.user
+      order = user.draft_order!
+      donation = FriendsPurchaseService.add_donation!(order:, participant:, amount_cents: 5000,
+        actor: user, show_in_sponsor_list: true)
+      membership = FriendsPurchaseService.add_membership!(order:, participant:, tier: "bronze",
+        actor: user, show_in_sponsor_list: true, show_badge: true)
+      pay_adjustment_order(order)
+
+      filters = { sort: "total", direction: "desc", status: ["paid"] }
+      navigation = filters.merge(from_order: "1")
+      donation_path = admin_donation_path(donation.productable, **navigation)
+      membership_path = admin_friend_membership_path(membership.productable, **navigation)
+      get admin_order_path(order, **filters)
+      assert_select "a[href=?]", donation_path, text: "Donation ##{donation.productable_id}"
+      assert_select "a[href=?]", membership_path, text: "Bronze Friends membership"
+
+      { donation_path => donation, membership_path => membership }.each do |path, product|
+        get path
+        assert_response :success
+        assert_select "a[href=?]", admin_order_path(order, anchor: "product-#{product.id}", **filters), text: "Back to Order"
+        assert_select "strong", text: "Total refund due:", count: 0
+
+        workflow = ProductAdjustmentWorkflow.new(product:, admin: @admin)
+        preview = workflow.preview(type: "cancellation", effective_date: Date.new(2027, 3, 15))
+        workflow.apply!(workflow.confirmation_for(preview))
+
+        get path
+        assert_response :success
+        assert_select "p", text: "Total refund due: #{Settlement.format_cents(product.price_cents / 2)}" do
+          assert_select "+ p", text: "Order: Order ##{order.id}"
+        end
+      end
+
+      assert_equal ["Correct recognition preferences", "Product adjustment history"], css_select("#benefits ~ section > h2").map(&:text)
+      assert_select ".container-wide > section:last-child > h2", text: "Product adjustment history"
+
+      recognition_path = friend_membership_recognition_admin_participant_path(participant, membership_id: membership.productable_id, **navigation)
+      assert_select "form[action=?]", recognition_path
+      patch recognition_path, params: { friend_membership: { show_badge: "0" } }
+      assert_redirected_to membership_path
+    end
   end
 
   test "denied roles and mismatched Orders cannot access any adjustment endpoint" do
@@ -181,30 +233,103 @@ class Admin::ProductAdjustmentsControllerTest < ActionDispatch::IntegrationTest
     get admin_hostel_booking_path(booking, **filters.except(:origin))
     assert_response :success
     assert_select "a", text: "Cancel Product"
+    assert_select "dt", text: "Total refund due", count: 0
     get new_path("change", **filters)
     assert_response :success
+    assert_select "p", text: /Current entitlement:.*1 × 2-person room/
     assert_select "input[name='adjustment[arrival_date]'][value='25/07/2027']"
-    assert_select "input[name='adjustment[double_rooms]']"
-    assert_select "input[name='adjustment[single_rooms]']", count: 0
-    assert_select "button[data-quantity-step='down']", count: 2
+    assert_select "input[name='adjustment[breakfasts]']"
+    HostelBooking::ROOM_TYPES.each { |field| assert_select "input[name='adjustment[#{field}]']", count: 0 }
+    assert_select "button[data-quantity-step='down']", count: 1
     assert_select "button[data-quantity-step='up']", count: 0
 
     post preview_path("change"), params: { adjustment: { departure_date: "26/07/2027", effective_date: "15/03/2027" } }
     assert_response :success
+    assert_select "h2.text-sm", text: "Current entitlement"
+    assert_select "h2.text-sm", text: "Proposed entitlement"
+    assert_select "h2 + p", text: "25 Jul - 27 Jul 2027 (2 nights)"
+    assert_select "h2 + p", text: "25 Jul - 26 Jul 2027 (1 night)"
+    assert_select "h2 + p + p", text: "1 × 2-person room · 0 breakfasts per night", count: 2
+    assert_select "h2 + p + p + p.text-sm.text-neutral-700", text: /\AReference value/, count: 2
     post apply_path("change"), params: { confirmation: css_select("input[name='confirmation']").sole["value"] }
     follow_redirect!
     assert_select "#product-#{@product.id} .text-amber-800", text: "Booking was adjusted on 15/03/2027"
 
     token = preview("cancellation", **filters)
+    assert_select "h2 + p", text: "25 Jul - 26 Jul 2027 (1 night)"
+    assert_select "h2 + p", text: "Canceled"
+    assert_select "h2 + p + p.text-sm.text-neutral-700", text: "Reference value € 0.00"
     post apply_path("cancellation", **filters), params: { confirmation: token }
     assert_redirected_to admin_hostel_booking_path(booking, **filters.except(:origin))
     follow_redirect!
     assert_select "dd", text: "Booking canceled"
+    assert_select "h2:contains('Booking details') ~ p", text: "25 Jul - 26 Jul 2027 · 1 night · 2 beds"
+    assert_select "li:has(p:contains('Initial state')) p", text: /\A25 Jul - 27 Jul 2027 \(2 nights\)/
+    assert_select "li:has(p:contains('Adjustment 1'))" do
+      assert_select "p", text: /\APrevious: 25 Jul - 27 Jul 2027 \(2 nights\)/
+      assert_select "p", text: /\ANew: 25 Jul - 26 Jul 2027 \(1 night\)/
+    end
+    assert_select "dt", text: "Total refund due" do
+      assert_select "+ dd", text: Settlement.format_cents(@product.price_cents / 2)
+    end
     get admin_hostel_bookings_path, params: { booking_status: "active" }
     assert_select "td a", text: "##{booking.id}", count: 0
     get admin_hostel_bookings_path, params: { booking_status: "canceled" }
     assert_select "td a", text: "##{booking.id}"
     assert_select "td", text: /Paid/
+  end
+
+  test "hostel details omit the refund total when an applied cancellation has no refund" do
+    booking = users(:one).hostel_bookings.create!(arrival_date: Date.new(2027, 7, 25), departure_date: Date.new(2027, 7, 26), double_rooms: 1)
+    pay_adjustment_order(booking.order)
+    @product = booking.product
+    @order = booking.order
+
+    token = preview("cancellation", origin: "product", effective_date: "01/07/2027")
+    post apply_path("cancellation", origin: "product"), params: { confirmation: token }
+    assert_redirected_to admin_hostel_booking_path(booking)
+    follow_redirect!
+    assert_select "dd", text: "Booking canceled"
+    assert_select "dt", text: "Total refund due", count: 0
+  end
+
+  test "hostel adjustment endpoints reject room changes even in a signed preview" do
+    booking = users(:one).hostel_bookings.create!(arrival_date: Date.new(2027, 7, 25), departure_date: Date.new(2027, 7, 28), double_rooms: 2)
+    pay_adjustment_order(booking.order)
+    @product = booking.product
+    @order = booking.order
+    booking_before = booking.reload.attributes
+
+    assert_no_difference "ProductAdjustment.count" do
+      [{ double_rooms: 1 }, { double_rooms: 0, single_rooms: 2 }].each do |rooms|
+        post preview_path("change"), params: { adjustment: rooms.merge(departure_date: "27/07/2027", effective_date: "15/03/2027") }
+        assert_response :unprocessable_entity
+        assert_select "li", text: "The form contains fields that cannot be changed for this Product."
+      end
+
+      workflow = ProductAdjustmentWorkflow.new(product: @product, admin: @admin)
+      preview = workflow.preview(type: "change", changes: { departure_date: "2027-07-27" }, effective_date: Date.new(2027, 3, 15))
+      legacy_preview = preview.with(changes: preview.changes.merge("double_rooms" => 1))
+      post apply_path("change"), params: { confirmation: workflow.confirmation_for(legacy_preview) }
+      assert_response :unprocessable_entity
+      assert_match "Only stay dates and breakfasts can change.", response.body
+    end
+    assert_equal booking_before, booking.reload.attributes
+  end
+
+  test "a hostel booking with one night and no breakfasts has no downgrade action even with multiple rooms" do
+    booking = users(:one).hostel_bookings.create!(arrival_date: Date.new(2027, 7, 25), departure_date: Date.new(2027, 7, 26), double_rooms: 2)
+    pay_adjustment_order(booking.order)
+    @product = booking.product
+    @order = booking.order
+
+    get admin_hostel_booking_path(booking)
+    assert_response :success
+    assert_select "a", text: "Change Product", count: 0
+    assert_select "a", text: "Cancel Product"
+    get new_path("change", origin: "product")
+    assert_redirected_to admin_hostel_booking_path(booking)
+    assert_equal "No further downgrade is available for this Product.", flash[:alert]
   end
 
   private

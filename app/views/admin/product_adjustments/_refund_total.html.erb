@@ -1,0 +1,4 @@
+<% refund_due_cents = product.total_refund_due_cents %>
+<% if refund_due_cents.positive? %>
+  <p><strong>Total refund due:</strong> <%= Settlement.format_cents(refund_due_cents) %></p>
+<% end %>

@@ -1,23 +1,25 @@
+<% turbo_exempts_page_from_cache %>
 <% cancellation = @preview.type == "cancellation" %>
 <% navigation = admin_product_adjustment_navigation(@product, origin: params[:origin]) %>
 <% previous = @preview.previous_state %>
 <% proposed = @preview.new_state %>
 <% inputs = @preview.calculation_inputs %>
+<% hostel_booking = @product.productable.is_a?(HostelBooking) %>
 <div class="container-wide max-w-3xl py-10">
   <h1 class="mb-5 text-3xl font-bold"><%= cancellation ? "Cancel" : "Change" %> <%= adjustment_product_label(@product) %>?</h1>
   <section class="space-y-4 rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
     <p><strong>Order:</strong> <%= link_to "##{@order.id}", admin_order_path(@order), class: "text-brand-blue-700 underline" %></p>
     <div class="grid gap-3 sm:grid-cols-2">
-      <div class="rounded bg-neutral-100 p-3">
-        <h2 class="font-semibold">Current entitlement</h2>
-        <p><%= adjustment_entitlement_summary(@product, previous.fetch("product_properties")) %></p>
-        <p class="text-sm text-neutral-700">Reference value <%= Settlement.format_cents(previous.fetch("reference_price_cents")) %></p>
-      </div>
-      <div class="rounded bg-neutral-100 p-3">
-        <h2 class="font-semibold">Proposed entitlement</h2>
-        <p><%= cancellation ? "Canceled" : adjustment_entitlement_summary(@product, proposed.fetch("product_properties")) %></p>
-        <p class="text-sm text-neutral-700">Reference value <%= Settlement.format_cents(proposed.fetch("reference_price_cents")) %></p>
-      </div>
+      <% [["Current entitlement", previous, false], ["Proposed entitlement", proposed, cancellation]].each do |heading, state, canceled| %>
+        <div class="rounded bg-neutral-100 p-3">
+          <h2 class="<%= class_names("font-semibold", "text-sm" => hostel_booking) %>"><%= heading %></h2>
+          <% lines = canceled ? ["Canceled"] : adjustment_entitlement_lines(@product, state.fetch("product_properties")) %>
+          <% lines.each do |line| %>
+            <p><%= line %></p>
+          <% end %>
+          <p class="text-sm text-neutral-700">Reference value <%= Settlement.format_cents(state.fetch("reference_price_cents")) %></p>
+        </div>
+      <% end %>
     </div>
     <% unless cancellation %><hr class="border-gray-300"><% end %>
     <dl class="grid gap-3 sm:grid-cols-2">

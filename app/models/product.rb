@@ -56,6 +56,10 @@ class Product < ApplicationRecord
     product_adjustments.select { |adjustment| adjustment.status == "applied" && !adjustment.initial_state? }
   end
 
+  def total_refund_due_cents
+    applied_adjustments.sum(&:refund_cents)
+  end
+
   def reprice!(new_price_cents)
     raise ActiveRecord::RecordNotSaved, "This Order cannot be repriced" if order.closed? || order.payments.pending_or_open.exists?
     raise ActiveRecord::RecordNotSaved, "Donations cannot be repriced" if productable.is_a?(Donation)

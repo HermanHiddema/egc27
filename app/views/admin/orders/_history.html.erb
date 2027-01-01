@@ -5,7 +5,7 @@
       <% @order_history.each do |version| %>
         <% actor_id = Integer(version.whodunnit, exception: false) %>
         <% actor = @version_actors[actor_id] %>
-        <li><%= eu_compact_datetime(version.created_at) %> · <%= admin_order_history_event(version) %> · <%= actor&.display_name || (version.whodunnit.present? ? "User ##{version.whodunnit}" : "Unknown user / automated action") %></li>
+        <li><%= eu_compact_datetime(version.created_at) %> · <%= admin_order_history_event(version, from_order: local_assigns.fetch(:from_order, false)) %> · <%= actor&.display_name || (version.whodunnit.present? ? "User ##{version.whodunnit}" : "Unknown user / automated action") %></li>
       <% end %>
     </ul>
   <% else %>

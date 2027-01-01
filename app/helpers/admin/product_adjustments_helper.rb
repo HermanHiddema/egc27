@@ -1,18 +1,22 @@
 module Admin::ProductAdjustmentsHelper
   def admin_product_adjustment_navigation(product, origin:)
+    return admin_order_product_detail_params.merge(origin:) if params[:from_order] == "1"
+
     if origin == "product" && product.productable.is_a?(HostelBooking)
-      params.permit(:sort, :direction, :order_status, :booking_status, :page, payment_status: []).to_h.symbolize_keys.merge(origin:)
-    else
-      admin_orders_overview_params.merge(origin:, return_order_id: params[:return_order_id].to_s[/\A\d+\z/]).compact
+      return params.permit(:sort, :direction, :order_status, :booking_status, :page, payment_status: []).to_h.symbolize_keys.merge(origin:)
     end
+
+    admin_order_navigation_params.merge(origin:).compact
   end
 
   def admin_product_adjustment_return_path(product)
     origin = params[:origin]
-    navigation = admin_product_adjustment_navigation(product, origin:).except(:origin)
-    return polymorphic_path([:admin, product.productable], **navigation) if origin == "product"
+    if origin == "product"
+      navigation = admin_product_adjustment_navigation(product, origin:).except(:origin)
+      return polymorphic_path([:admin, product.productable], **navigation)
+    end
 
-    admin_order_path(product.order, **navigation, anchor: "product-#{product.id}")
+    admin_order_product_return_path(product)
   end
 
   def adjustment_product_label(product)
@@ -37,22 +41,29 @@ module Admin::ProductAdjustmentsHelper
   end
 
   def adjustment_entitlement_summary(product, properties)
+    adjustment_entitlement_lines(product, properties).join(" · ")
+  end
+
+  def adjustment_entitlement_lines(product, properties)
     case product.productable
     when ParticipantTicket
-      "#{adjustment_attendance_label(properties['attendance_option'])} · age #{properties['age_group']}"
+      ["#{adjustment_attendance_label(properties['attendance_option'])} · age #{properties['age_group']}"]
     when HostelBooking
-      dates = %w[arrival_date departure_date].map { |key| Date.iso8601(properties.fetch(key)).strftime("%d/%m/%Y") }.join(" – ")
+      arrival, departure = %w[arrival_date departure_date].map { |key| Date.iso8601(properties.fetch(key)) }
+      stay = "#{eu_date_range(arrival, departure)} (#{pluralize((departure - arrival).to_i, 'night')})"
       rooms = HostelBooking::ROOM_TYPES.filter_map do |room|
         "#{properties[room]} × #{HostelPricing::ROOM_TYPES.fetch(room).fetch(:short_label)}" if properties[room].to_i.positive?
       end
-      [dates, *rooms, "#{pluralize(properties['breakfasts'], 'breakfast')} per night"].join(" · ")
+      [stay, [*rooms, "#{pluralize(properties['breakfasts'], 'breakfast')} per night"].join(" · ")]
     when Donation
-      "Donation · Sponsor list #{properties['show_in_sponsor_list'] ? 'Yes' : 'No'}"
+      ["Donation · Sponsor list #{properties['show_in_sponsor_list'] ? 'Yes' : 'No'}"]
     when FriendMembership
-      "#{properties['tier'].to_s.capitalize} membership · Sponsor list #{properties['show_in_sponsor_list'] ? 'Yes' : 'No'} · Conference badges #{properties['show_badge'] ? 'Yes' : 'No'}"
+      ["#{properties['tier'].to_s.capitalize} membership · Sponsor list #{properties['show_in_sponsor_list'] ? 'Yes' : 'No'} · Conference badges #{properties['show_badge'] ? 'Yes' : 'No'}"]
+    else
+      []
     end
   rescue Date::Error, KeyError
-    "Historical entitlement details unavailable"
+    ["Historical entitlement details unavailable"]
   end
 
   def product_adjustment_effect(product, type)

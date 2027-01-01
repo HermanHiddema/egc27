@@ -60,6 +60,10 @@ class AdminProductAdjustmentsTest < ApplicationSystemTestCase
     click_button "Confirm cancellation"
     assert_text "Product canceled"
     assert @product.reload.canceled?
+
+    page.go_back
+    assert_current_path admin_order_path(@product.order)
+    assert_text "Item was canceled on"
   end
 
   test "cancel-only actions align in a mixed Order on desktop and mobile" do
@@ -85,24 +89,47 @@ class AdminProductAdjustmentsTest < ApplicationSystemTestCase
     end
   end
 
-  test "the hostel downgrade provides decrease-only room and breakfast controls" do
-    booking = users(:one).hostel_bookings.create!(arrival_date: Date.new(2027, 7, 25), departure_date: Date.new(2027, 7, 27),
+  test "browser Back after confirming a cancellation returns to the Order" do
+    order_path = admin_order_path(@product.order, sort: "order_id", direction: "desc", status: ["paid"])
+    visit order_path
+    click_link "Cancel Product"
+    fill_in "Effective date", with: "15/03/2027"
+    click_button "Preview cancellation"
+    click_button "Confirm cancellation"
+    assert_text "Adjustment 1 applied."
+
+    page.go_back
+    assert_current_path order_path
+    assert_text "Item was canceled on"
+  end
+
+  test "the hostel downgrade combines new dates and fewer breakfasts while keeping rooms read-only" do
+    booking = users(:one).hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 8, 1),
       single_rooms: 1, double_rooms: 1, breakfasts: 1)
     pay_adjustment_order(booking.order)
     visit admin_hostel_booking_path(booking)
     click_link "Change Product"
 
     assert_no_selector "button[data-quantity-step='up']", visible: :all
+    assert_no_field "2-person room"
+    assert_no_field "1-person room"
+    assert_text "1 × 1-person room · 1 × 2-person room"
     assert_equal "textfield", find_field("Breakfasts per night").evaluate_script("getComputedStyle(this).appearance")
-    2.times { find("button[aria-label='Decrease 2-person room']").click }
+    fill_in "Departure date", with: "31/07/2027"
     find("button[aria-label='Decrease breakfasts']").send_keys(:enter)
-    assert_field "2-person room", with: "0"
     assert_field "Breakfasts per night", with: "0"
-    assert_field "1-person room", with: "1"
 
     click_button "Preview change"
     assert_text "0 breakfasts per night"
+    assert_text "24 Jul - 01 Aug 2027 (8 nights)"
+    assert_text "24 Jul - 31 Jul 2027 (7 nights)"
+    assert_equal 8, booking.reload.nights
+    click_button "Confirm change"
+    assert_text "Adjustment 1 applied."
+    assert_equal 7, booking.reload.nights
+    assert_equal 0, booking.breakfasts
     assert_equal 1, booking.reload.double_rooms
+    assert_equal 1, booking.single_rooms
   end
 
   test "regular hostel booking quantity buttons still update the price preview" do
