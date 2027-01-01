@@ -32,7 +32,7 @@ class AdminProductAdjustmentsTest < ApplicationSystemTestCase
     assert_text "Current entitlement"
     assert_text "Proposed entitlement"
     assert_text "Original-rate price difference"
-    assert_selector "[data-refund-due]", text: Settlement.format_cents(3000)
+    assert_selector "[data-expected-refund]", text: Settlement.format_cents(3000)
     assert_nil @product.productable.reload.attendance_option_override
     click_button "Edit proposal"
     assert_selector "#adjustment_attendance_option option:checked", text: "Week 1 + Weekend"

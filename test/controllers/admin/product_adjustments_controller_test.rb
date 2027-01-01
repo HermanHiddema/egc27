@@ -42,7 +42,7 @@ class Admin::ProductAdjustmentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h2", text: "Proposed entitlement"
     assert_select "hr + dl dt", text: "Original purchase price"
     assert_select "hr + dl dt", text: "Refund percentage"
-    assert_select "[data-refund-due]", text: Settlement.format_cents(3000)
+    assert_select "[data-expected-refund]", text: Settlement.format_cents(3000)
     assert_select "p", text: /ticket will remain valid for the reduced attendance/
 
     assert_difference "ProductAdjustment.count", 1 do
@@ -66,7 +66,7 @@ class Admin::ProductAdjustmentsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_select "li", text: /Initial state.*All events/
     assert_select "li", text: /Adjustment 1.*Shorter visit/m
-    assert_select "p", text: /Refund due.*30/
+    assert_select "p", text: /Expected refund.*30/
 
     assert_no_difference "ProductAdjustment.count" do
       post apply_path("change"), params: { preview_reference: token }
@@ -125,7 +125,7 @@ class Admin::ProductAdjustmentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a", text: "Cancel Product"
     token = preview("cancellation", origin: "product", effective_date: "01/07/2027")
     assert_select "p", text: /ticket will become invalid immediately/
-    assert_select "[data-refund-due]", text: Settlement.format_cents(0)
+    assert_select "[data-expected-refund]", text: Settlement.format_cents(0)
     assert_no_difference "Refund.count" do
       post apply_path("cancellation", origin: "product"), params: { preview_reference: token }
     end
@@ -205,19 +205,23 @@ class Admin::ProductAdjustmentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "direct, cross-action, changed, and expired confirmations do not modify an entitlement" do
-    token = preview("cancellation")
+    filters = { sort: "order_id", status: ["paid"] }
+    destination = admin_order_path(@order, anchor: "product-#{@product.id}", **filters)
+    token = preview("cancellation", **filters)
     assert_no_difference "ProductAdjustment.count" do
       post apply_path("cancellation"), params: { refund_cents: 50_000 }
       assert_response :unprocessable_entity
-      post apply_path("change"), params: { preview_reference: token }
-      assert_response :unprocessable_entity
-      post apply_path("cancellation"), params: { preview_reference: token.reverse }
-      assert_response :unprocessable_entity
+      post apply_path("change", **filters), params: { preview_reference: token }
+      assert_redirected_to destination, status: :see_other
+      post apply_path("cancellation", **filters), params: { preview_reference: token.reverse }
+      assert_redirected_to destination, status: :see_other
       travel 31.minutes do
-        get preview_path("cancellation", preview_reference: token)
-        assert_redirected_to admin_order_path(@order, anchor: "product-#{@product.id}")
-        post apply_path("cancellation"), params: { preview_reference: token }
-        assert_response :unprocessable_entity
+        get preview_path("cancellation", preview_reference: token, **filters)
+        assert_redirected_to destination
+        assert_equal "This preview has expired. Start the adjustment again.", flash[:alert]
+        post apply_path("cancellation", **filters), params: { preview_reference: token }
+        assert_redirected_to destination, status: :see_other
+        assert_equal "This preview has expired. Start the adjustment again.", flash[:alert]
       end
     end
     assert_nil @product.reload.canceled_at
@@ -232,10 +236,12 @@ class Admin::ProductAdjustmentsControllerTest < ActionDispatch::IntegrationTest
     reference = preview("cancellation", **filters)
     path = preview_path("cancellation", preview_reference: reference, **filters)
 
+    payments(:manual_payment).update_columns(amount_charged_back_cents: 3000, reconciliation_required: true)
     get path
     assert_response :success
     assert_includes response.headers["Cache-Control"], "no-store"
     assert_select "button", text: "Confirm cancellation"
+    assert_select "[data-expected-refund]", text: Settlement.format_cents(9500)
     head path
     assert_response :success
     assert_empty response.body
@@ -246,9 +252,14 @@ class Admin::ProductAdjustmentsControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference "ProductAdjustment.count" do
       get path
       assert_redirected_to destination
+      assert_nil flash[:alert]
       head path
       assert_redirected_to destination
       assert_empty response.body
+      Rails.cache.clear
+      get path
+      assert_redirected_to destination
+      assert_nil flash[:alert]
     end
   end
 
@@ -263,8 +274,33 @@ class Admin::ProductAdjustmentsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_order_path(@order, anchor: "product-#{@product.id}")
     assert_no_difference "ProductAdjustment.count" do
       post apply_path("cancellation"), params: { preview_reference: reference }
-      assert_response :unprocessable_entity
+      assert_redirected_to admin_order_path(@order, anchor: "product-#{@product.id}"), status: :see_other
     end
+  end
+
+  test "an evicted hostel adjustment preview returns to the booking and preserves its filters" do
+    booking = users(:one).hostel_bookings.create!(arrival_date: Date.new(2027, 7, 25), departure_date: Date.new(2027, 7, 27), double_rooms: 1)
+    pay_adjustment_order(booking.order)
+    @product = booking.product
+    @order = booking.order
+    filters = { booking_status: "active", payment_status: ["paid"], direction: "asc", sort: "arrival", page: "2" }
+    navigation = filters.merge(origin: "product")
+    reference = preview("change", departure_date: "26/07/2027", **navigation)
+    Rails.cache.clear
+
+    assert_no_difference "ProductAdjustment.count" do
+      get preview_path("change", preview_reference: reference, **navigation)
+      assert_redirected_to admin_hostel_booking_path(booking, **filters)
+      follow_redirect!
+      assert_select "[role='alert']", text: "This preview has expired. Start the adjustment again."
+      assert_select "a[href=?]", admin_hostel_bookings_path(**filters), text: /Back to hostel bookings/
+      assert_select "a", text: "Change Product"
+
+      post apply_path("change", **navigation), params: { preview_reference: reference }
+      assert_redirected_to admin_hostel_booking_path(booking, **filters), status: :see_other
+      assert_equal "This preview has expired. Start the adjustment again.", flash[:alert]
+    end
+    assert_equal Date.new(2027, 7, 27), booking.reload.departure_date
   end
 
   test "invalid dates and forbidden entitlement fields are rejected on preview" do

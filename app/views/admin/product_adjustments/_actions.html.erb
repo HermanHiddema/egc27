@@ -1,6 +1,6 @@
 <% if product.canceled? %>
   <p class="font-semibold text-red-700">Product canceled <%= eu_compact_datetime(product.canceled_at) %></p>
-<% elsif product.order.payments.any?(&:paid?) %>
+<% elsif product.product_adjustments.any?(&:initial_state?) || product.order.payments.any?(&:paid?) %>
   <% error = ProductAdjustmentWorkflow.eligibility_error(product) %>
   <% if error %>
     <p class="text-sm text-neutral-700"><%= error %></p>

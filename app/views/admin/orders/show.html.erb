@@ -16,7 +16,7 @@
   <section class="bg-white border border-gray-200 rounded-lg p-6 shadow-sm mb-6">
     <h2 class="text-xl font-semibold mb-4">Order information</h2>
     <% if @order.payments.any?(&:reconciliation_required?) %>
-      <p class="mb-4 rounded bg-red-50 p-4 font-semibold text-red-800">A payment needs reconciliation. Check its provider status and the saved order snapshot before taking any action.</p>
+      <p class="mb-4 rounded bg-red-50 p-4 font-semibold text-red-800">A payment needs reconciliation. Check its provider status and the saved order snapshot before making payment changes.</p>
     <% end %>
     <dl class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
       <div><dt class="font-semibold text-neutral-700">Created</dt><dd class="text-neutral-900"><%= l(@order.created_at, format: :long) %></dd></div>

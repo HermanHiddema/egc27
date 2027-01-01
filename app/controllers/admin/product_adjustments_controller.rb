@@ -1,6 +1,8 @@
 class Admin::ProductAdjustmentsController < ApplicationController
   include EuropeanDateParameters
 
+  PREVIEW_EXPIRED = "This preview has expired. Start the adjustment again."
+
   class Form
     include ActiveModel::Model
     include ActiveModel::Attributes
@@ -31,8 +33,14 @@ class Admin::ProductAdjustmentsController < ApplicationController
     no_store
     @preview_reference = params[:preview_reference]
     key = preview_cache_key(@preview_reference)
-    @preview = Rails.cache.read(key)&.fetch(:preview) if key
-    unless @preview && @product.product_adjustments.last&.sequence == @preview.sequence
+    if !key || @product.canceled?
+      return redirect_to helpers.admin_order_product_return_path(@product)
+    end
+
+    @preview = Rails.cache.read(key)&.fetch(:preview)
+    return redirect_to adjustment_return_path, alert: PREVIEW_EXPIRED unless @preview
+
+    unless @product.product_adjustments.last&.sequence == @preview.sequence
       return redirect_to helpers.admin_order_product_return_path(@product)
     end
 
@@ -68,8 +76,12 @@ class Admin::ProductAdjustmentsController < ApplicationController
   def create
     key = preview_cache_key(params[:preview_reference])
     confirmation = Rails.cache.read(key)&.fetch(:confirmation) if key
+    if key && !confirmation && !@product.canceled?
+      return redirect_to adjustment_return_path, alert: PREVIEW_EXPIRED, status: :see_other
+    end
+
     adjustment = workflow.apply!(confirmation, type: @type)
-    redirect_to adjustment_return_path, notice: "#{adjustment.label} applied. Refund due: #{Settlement.format_cents(adjustment.refund_cents)}.",
+    redirect_to adjustment_return_path, notice: "#{adjustment.label} applied. Expected refund #{Settlement.format_cents(adjustment.refund_cents)}.",
       status: :see_other
   rescue ProductAdjustmentWorkflow::Invalid => error
     flash.now[:alert] = error.message

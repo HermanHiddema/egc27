@@ -17,7 +17,7 @@ class ProductAdjustmentCalculatorTest < ActiveSupport::TestCase
       new_state: ticket("all_events"), effective_date: Date.new(2027, 8, 1))
     assert_equal 6000, up.additional_charge_cents
     down = ProductAdjustmentCalculator.call(snapshot: ticket_snapshot, current_state: ticket("all_events"),
-      new_state: ticket("first_week_plus_weekend"), effective_date: Date.new(2027, 3, 15), paid_adjustments_cents: 6000)
+      new_state: ticket("first_week_plus_weekend"), effective_date: Date.new(2027, 3, 15), applied_charge_cents: 6000)
     assert_equal 3000, down.refund_cents
   end
 
@@ -33,9 +33,9 @@ class ProductAdjustmentCalculatorTest < ActiveSupport::TestCase
     assert_equal 6000, result.additional_charge_cents
   end
 
-  test "refunds never exceed paid contributions after earlier refunds" do
+  test "expected refunds are capped by the recorded Product value and earlier expectations" do
     result = ProductAdjustmentCalculator.call(snapshot: ticket_snapshot, current_state: ticket("all_events"),
-      new_state: nil, effective_date: Date.new(2027, 1, 1), paid_adjustments_cents: 6000, refunded_cents: 5000)
+      new_state: nil, effective_date: Date.new(2027, 1, 1), applied_charge_cents: 6000, prior_expected_refunds_cents: 5000)
     assert_equal 17000, result.refund_cents
   end
 
@@ -106,7 +106,7 @@ class ProductAdjustmentCalculatorTest < ActiveSupport::TestCase
     end
     assert_raises(ArgumentError) do
       ProductAdjustmentCalculator.call(snapshot: ticket_snapshot, current_state: ticket("first_week_plus_weekend"),
-        new_state: nil, effective_date: Date.new(2027, 1, 1), refunded_cents: 16001)
+        new_state: nil, effective_date: Date.new(2027, 1, 1), prior_expected_refunds_cents: 16001)
     end
     assert_raises(ArgumentError) do
       ProductAdjustmentCalculator.call(snapshot: ticket_snapshot, current_state: ticket("all_events"),
@@ -138,6 +138,6 @@ class ProductAdjustmentCalculatorTest < ActiveSupport::TestCase
     error = assert_raises(ArgumentError) do
       ProductAdjustmentCalculator.call(snapshot:, current_state: state.merge(single_rooms: 3), new_state: nil, effective_date: date)
     end
-    assert_equal "current entitlement exceeds paid contributions", error.message
+    assert_equal "current entitlement exceeds the recorded Product value", error.message
   end
 end

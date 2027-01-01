@@ -122,7 +122,7 @@ class MollieSettlementSync
       )
 
       linked_payments = Payment.where(settlement_id: settlement.id)
-      # Use the same Payment locks as Product adjustments before replacing deductions.
+      # Lock Payments affected by settlement links and deduction replacement.
       existing_deductions = [Refund, Chargeback].flat_map do |model|
         model.where(settlement_id: settlement.id).pluck(:payment_id, :mollie_payment_id)
       end

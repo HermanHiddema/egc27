@@ -28,12 +28,11 @@
       <div><dt class="font-semibold">Original pricing basis</dt><dd><%= adjustment_pricing_basis_label(inputs.fetch(:pricing_basis)) %></dd></div>
       <% unless cancellation %><div><dt class="font-semibold">Original-rate price difference</dt><dd><%= Settlement.format_cents(inputs.fetch(:reference_difference_cents)) %></dd></div><% end %>
       <div><dt class="font-semibold">Refund percentage</dt><dd><%= inputs.fetch(:refund_percentage) %>%</dd></div>
-      <div><dt class="font-semibold">Refund due</dt><dd data-refund-due><%= Settlement.format_cents(@preview.refund_cents) %></dd></div>
+      <div><dt class="font-semibold">Expected refund</dt><dd data-expected-refund><%= Settlement.format_cents(@preview.refund_cents) %></dd></div>
       <% if @preview.reason %><div class="sm:col-span-2"><dt class="font-semibold">Reason</dt><dd><%= @preview.reason %></dd></div><% end %>
     </dl>
     <div class="rounded bg-amber-50 p-4 text-amber-900">
       <p class="font-semibold"><%= product_adjustment_effect(@product, @preview.type) %></p>
-      <% if @preview.refund_cents.positive? %><p>The refund still needs to be issued separately.</p><% end %>
     </div>
     <div class="flex flex-wrap items-center gap-3">
       <%= button_to(cancellation ? "Confirm cancellation" : "Confirm change",

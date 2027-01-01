@@ -24,7 +24,7 @@
               <% if (difference = adjustment.calculation_inputs["reference_difference_cents"]) %>
                 <p>Reference values <%= Settlement.format_cents(adjustment.previous_state.fetch("reference_price_cents")) %> → <%= Settlement.format_cents(adjustment.new_state.fetch("reference_price_cents")) %></p>
               <% end %>
-              <p><strong>Refund due:</strong> <%= Settlement.format_cents(adjustment.refund_cents) %><% if (percentage = adjustment.calculation_inputs["refund_percentage"]) %> (<%= percentage %>%)<% end %></p>
+              <p><strong>Expected refund:</strong> <%= Settlement.format_cents(adjustment.refund_cents) %><% if (percentage = adjustment.calculation_inputs["refund_percentage"]) %> (<%= percentage %>%)<% end %></p>
             <% end %>
           <% end %>
         </li>

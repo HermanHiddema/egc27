@@ -43,16 +43,14 @@ class ProductAdjustmentWorkflow
     order = product.order
     return "This Product is already canceled." if product.canceled? || adjustments.any? { |a| a.adjustment_type == "cancellation" && a.status == "applied" }
     return "This Order is canceled." if order.cancelled?
-    return "Only paid Products can be adjusted." unless order.submitted? && order.payments.any?(&:paid?)
+    return "Only paid Products can be adjusted." unless order.submitted?
     return "This Product already has a pending adjustment." if adjustments.any? { |a| a.status == "pending" }
-    if order.payments.any? { |payment| payment.reconciliation_required? || payment.status.in?(Payment::RETRYABLE_MOLLIE_STATUSES) }
-      return "An Order Payment is unresolved. Manual reconciliation is required."
+    if product.productable.is_a?(ParticipantTicket) && product.productable.invalidated_at.present?
+      return "This Participant ticket was invalidated."
     end
-    if order.fully_reversed_for_admission? || (product.productable.is_a?(ParticipantTicket) && !product.productable.valid_admission?)
-      return "This Product no longer has a valid paid entitlement."
-    end
+    # The original snapshot records a successful purchase.
     unless adjustments.any?(&:initial_state?)
-      "The original purchase snapshot is missing. Manual reconciliation is required."
+      "The original purchase snapshot is missing."
     end
   end
 
@@ -103,9 +101,6 @@ class ProductAdjustmentWorkflow
       raise Invalid, STALE_PREVIEW
     end
 
-    upgrade_ids = ProductAdjustmentFinancialHistory.upgrade_payment_ids(adjustments.select { |a| a.status == "applied" })
-    order_payments = Payment.where(order_id: order.id)
-    order_payments.or(Payment.where(id: upgrade_ids)).order(:id).lock.load
     item = product.productable
     item.lock!
     item.participant.lock! if item.is_a?(ParticipantTicket)
@@ -124,7 +119,7 @@ class ProductAdjustmentWorkflow
       item.update!(result.changes)
     end
     unless Product.where(id: product.id).pick(:price_cents) == result.original_price_cents
-      raise Invalid, "The original purchase price changed. Manual reconciliation is required."
+      raise Invalid, "The original purchase price changed."
     end
 
     adjustment
@@ -140,30 +135,28 @@ class ProductAdjustmentWorkflow
     validate_effective_date!(effective_date, applied)
     current = self.class.current_properties(product)
     snapshot = adjustments.find(&:initial_state?).new_state
-    purchase = purchase_payment!(product, snapshot)
+    validate_snapshot!(product, snapshot)
     original = snapshot.fetch("product_properties") { snapshot.fetch("original_state") }
     verify_entitlement_history!(original, current, applied)
     proposed_changes = normalize_changes(product, type, changes, current, original)
     new_properties = current.merge(proposed_changes)
-    history = ProductAdjustmentFinancialHistory.new(product:, adjustments: applied).call(purchase)
+    applied_charge_cents = applied.sum(&:additional_charge_cents)
+    prior_expected_refunds_cents = applied.sum(&:refund_cents)
     result = ProductAdjustmentCalculator.call(snapshot:, current_state: current,
-      new_state: type == "change" ? new_properties : nil, effective_date:,
-      **history.slice(:paid_adjustments_cents, :refunded_cents, :reserved_refund_cents))
+      new_state: type == "change" ? new_properties : nil, effective_date:, applied_charge_cents:, prior_expected_refunds_cents:)
     raise Invalid, "The proposed change increases the price." if result.additional_charge_cents.positive?
 
     previous_state = state(current, result.current_value_cents, canceled: false)
     new_state = state(new_properties, result.new_value_cents, canceled: type == "cancellation")
-    calculation_inputs = history.merge(pricing_basis: snapshot.fetch("pricing_basis"),
-      initial_payment_id: purchase.id, original_price_cents: product.price_cents,
-      refund_percentage: result.refund_percentage, remaining_paid_cents: result.remaining_paid_cents,
-      reference_difference_cents: result.current_value_cents - result.new_value_cents)
+    calculation_inputs = { pricing_basis: snapshot.fetch("pricing_basis"), original_price_cents: product.price_cents,
+      applied_charge_cents:, prior_expected_refunds_cents:, refund_percentage: result.refund_percentage,
+      remaining_expected_refund_cents: result.remaining_expected_refund_cents,
+      reference_difference_cents: result.current_value_cents - result.new_value_cents }
     Preview.new(type:, effective_date:, reason: reason.to_s.strip.presence, changes: proposed_changes,
       previous_state:, new_state:, calculation_inputs:, refund_cents: result.refund_cents,
       original_price_cents: product.price_cents, sequence: adjustments.last.sequence)
-  rescue ProductAdjustmentFinancialHistory::Uncertain => error
-    raise Invalid, error.message
   rescue ArgumentError, KeyError, TypeError => error
-    raise Invalid, "#{error.message.humanize}. Manual reconciliation is required."
+    raise Invalid, "#{error.message.humanize}."
   end
 
   def validate_effective_date!(effective_date, applied_adjustments)
@@ -173,19 +166,13 @@ class ProductAdjustmentWorkflow
     raise Invalid, "Choose an effective date on or after #{previous_date.strftime('%d/%m/%Y')}, the effective date of the previous adjustment."
   end
 
-  def purchase_payment!(product, snapshot)
-    unless snapshot.is_a?(Hash) && snapshot["payment"].is_a?(Hash)
-      raise Invalid, "The original purchase snapshot is invalid. Manual reconciliation is required."
-    end
-
-    purchase = product.order.payments.find { |payment| payment.id == snapshot.dig("payment", "id") && payment.paid? }
-    unless purchase && snapshot.values_at("product_type", "productable_id", "price_cents", "currency") ==
+  def validate_snapshot!(product, snapshot)
+    unless snapshot.is_a?(Hash) && snapshot["payment"].is_a?(Hash) &&
+        snapshot.values_at("product_type", "productable_id", "price_cents", "currency") ==
         [product.productable_type, product.productable_id, product.price_cents, "EUR"] &&
         snapshot["pricing_basis"].is_a?(Hash) && snapshot["pricing_basis"].present?
-      raise Invalid, "The Product does not match its original purchase. Manual reconciliation is required."
+      raise Invalid, "The Product does not match its original purchase snapshot."
     end
-
-    purchase
   end
 
   def verify_entitlement_history!(original, current, applied)
@@ -193,18 +180,18 @@ class ProductAdjustmentWorkflow
     expected = history_properties!(original, keys)
     applied.each do |adjustment|
       if history_properties!(adjustment.previous_state.fetch("product_properties"), keys) != expected
-        raise Invalid, "The adjustment history does not match the previous entitlement. Manual reconciliation is required."
+        raise Invalid, "The adjustment history does not match the previous entitlement."
       end
       expected = history_properties!(adjustment.new_state.fetch("product_properties"), keys)
     end
     return if current.slice(*keys) == expected
 
-    raise Invalid, "The current entitlement differs from the purchase and adjustment history. Manual reconciliation is required."
+    raise Invalid, "The current entitlement differs from the purchase and adjustment history."
   end
 
   def history_properties!(properties, keys)
     unless properties.is_a?(Hash) && (keys - properties.keys).empty?
-      raise Invalid, "The original or adjusted entitlement is incomplete. Manual reconciliation is required."
+      raise Invalid, "The original or adjusted entitlement is incomplete."
     end
 
     properties.slice(*keys)

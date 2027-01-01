@@ -2,18 +2,16 @@
 # in the input and result are integer euro cents.
 class ProductAdjustmentCalculator
   Result = Data.define(:additional_charge_cents, :refund_cents, :refund_percentage,
-    :current_value_cents, :new_value_cents, :remaining_paid_cents)
+    :current_value_cents, :new_value_cents, :remaining_expected_refund_cents)
 
   ROOM_TYPES = HostelPricing::ROOM_TYPES.keys.freeze
   PRODUCT_TYPES = %w[ParticipantTicket HostelBooking Donation FriendMembership].freeze
 
-  def self.call(snapshot:, current_state:, new_state:, effective_date:, paid_adjustments_cents: 0, refunded_cents: 0,
-    reserved_refund_cents: 0)
-    new(snapshot:, current_state:, new_state:, effective_date:, paid_adjustments_cents:, refunded_cents:, reserved_refund_cents:).call
+  def self.call(snapshot:, current_state:, new_state:, effective_date:, applied_charge_cents: 0, prior_expected_refunds_cents: 0)
+    new(snapshot:, current_state:, new_state:, effective_date:, applied_charge_cents:, prior_expected_refunds_cents:).call
   end
 
-  def initialize(snapshot:, current_state:, new_state:, effective_date:, paid_adjustments_cents:, refunded_cents:,
-    reserved_refund_cents:)
+  def initialize(snapshot:, current_state:, new_state:, effective_date:, applied_charge_cents:, prior_expected_refunds_cents:)
     unless snapshot.is_a?(Hash) && current_state.is_a?(Hash) && (new_state.nil? || new_state.is_a?(Hash))
       raise ArgumentError, "snapshot and entitlement states must be hashes"
     end
@@ -22,14 +20,12 @@ class ProductAdjustmentCalculator
     @current = entitlement_properties(current_state)
     @new = entitlement_properties(new_state) if new_state
     @date = effective_date
-    @paid_adjustments = cents!(paid_adjustments_cents)
-    @refunded = cents!(refunded_cents)
-    @reserved_refund = cents!(reserved_refund_cents)
+    @applied_charge_cents = cents!(applied_charge_cents)
+    @prior_expected_refunds_cents = cents!(prior_expected_refunds_cents)
   end
 
-  # A nil new state means cancellation. Paid adjustment contributions must
-  # include only successful additional payments; refunds must include previously
-  # completed refunds attributable to this product.
+  # A nil new state means cancellation. The refund limit uses the original
+  # purchase and the amounts recorded on this Product's applied adjustments.
   def call
     type = @snapshot.fetch("product_type")
     raise ArgumentError, "unsupported product type" unless PRODUCT_TYPES.include?(type)
@@ -37,13 +33,14 @@ class ProductAdjustmentCalculator
 
     original_price = cents!(@snapshot.fetch("price_cents"))
     raise ArgumentError, "original price must be positive" if original_price.zero?
-    remaining_paid = original_price + @paid_adjustments - @refunded - @reserved_refund
-    raise ArgumentError, "refunds exceed paid contributions" if remaining_paid.negative?
+    recorded_value = original_price + @applied_charge_cents
+    remaining_expected_refund = recorded_value - @prior_expected_refunds_cents
+    raise ArgumentError, "earlier expected refunds exceed the recorded Product value" if remaining_expected_refund.negative?
 
     percentage = RefundPolicy.percentage_on(@date)
     if type.in?(%w[Donation FriendMembership])
       raise ArgumentError, "this product only supports cancellation" unless @new.nil?
-      raise ArgumentError, "this product cannot have paid upgrades" unless @paid_adjustments.zero?
+      raise ArgumentError, "this product cannot have applied charges" unless @applied_charge_cents.zero?
       current_value = original_price
       new_value = 0
     else
@@ -51,16 +48,16 @@ class ProductAdjustmentCalculator
       raise ArgumentError, "original price does not match preserved pricing" unless value_for(type, original_properties) == original_price
       validate_fixed_properties!(type, original_properties, @current)
       current_value = value_for(type, @current)
-      raise ArgumentError, "current entitlement exceeds paid contributions" if current_value > original_price + @paid_adjustments
+      raise ArgumentError, "current entitlement exceeds the recorded Product value" if current_value > recorded_value
       new_value = @new ? value_for(type, @new) : 0
       validate_change!(type) if @new
     end
 
     difference = new_value - current_value
     refund = difference.negative? ? RefundPolicy.refund_cents(amount_cents: -difference, effective_date: @date) : 0
-    Result.new(additional_charge_cents: [difference, 0].max, refund_cents: [refund, remaining_paid].min,
+    Result.new(additional_charge_cents: [difference, 0].max, refund_cents: [refund, remaining_expected_refund].min,
       refund_percentage: percentage, current_value_cents: current_value, new_value_cents: new_value,
-      remaining_paid_cents: remaining_paid)
+      remaining_expected_refund_cents: remaining_expected_refund)
   rescue KeyError, TypeError, NoMethodError => e
     raise ArgumentError, "invalid calculation input: #{e.message}"
   end
