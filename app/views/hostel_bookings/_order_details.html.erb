@@ -4,8 +4,8 @@
   <dl class="space-y-3 text-sm">
     <% if booking.booking_canceled? %><div class="flex justify-between gap-4"><dt>Booking status</dt><dd class="font-bold text-red-700">Booking canceled</dd></div><% end %>
     <div class="flex justify-between gap-4"><dt>Payment status</dt><dd><%= render "hostel_bookings/status", booking: booking %></dd></div>
-    <% if local_assigns[:refund_due_cents].to_i.positive? %>
-      <div class="flex justify-between gap-4"><dt>Total refund due</dt><dd class="font-semibold"><%= Settlement.format_cents(refund_due_cents) %></dd></div>
+    <% if local_assigns[:expected_refunds_cents].to_i.positive? %>
+      <div class="flex justify-between gap-4"><dt>Expected refunds from adjustments</dt><dd class="font-semibold"><%= Settlement.format_cents(expected_refunds_cents) %></dd></div>
     <% end %>
     <% if order %>
       <div class="flex justify-between gap-4"><dt>Order</dt><dd><%= link_to "Order ##{order.id}", (admin ? admin_order_path(order) : (order.draft? ? order_path : submitted_order_path(order))), class: "text-brand-blue-700 underline" %></dd></div>

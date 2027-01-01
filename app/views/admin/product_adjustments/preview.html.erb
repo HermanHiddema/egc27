@@ -38,7 +38,7 @@
     <div class="flex flex-wrap items-center gap-3">
       <%= button_to(cancellation ? "Confirm cancellation" : "Confirm change",
         admin_order_product_adjustments_path(@order, @product, type: @type, **navigation),
-        params: { confirmation: @confirmation }, class: "btn-primary cursor-pointer") %>
+        params: { preview_reference: @preview_reference }, class: "btn-primary cursor-pointer") %>
       <%= button_to "Edit proposal", preview_admin_order_product_adjustments_path(@order, @product, type: @type, **navigation),
         params: { edit_proposal: "1", adjustment: @preview.changes.merge(effective_date: @preview.effective_date.iso8601, reason: @preview.reason) },
         form: { data: { turbo: false } }, class: "btn-secondary cursor-pointer" %>

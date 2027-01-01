@@ -6,6 +6,8 @@ class AdminProductAdjustmentsTest < ApplicationSystemTestCase
   include ProductAdjustmentRecords
 
   setup do
+    @original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
     Warden.test_mode!
     login_as users(:admin), scope: :user
     @product = products(:four)
@@ -13,6 +15,7 @@ class AdminProductAdjustmentsTest < ApplicationSystemTestCase
   end
 
   teardown do
+    Rails.cache = @original_cache
     page.current_window.resize_to(*@original_size) if @original_size
     Warden.test_reset!
   end
@@ -41,7 +44,7 @@ class AdminProductAdjustmentsTest < ApplicationSystemTestCase
     assert_equal "first_week_plus_weekend", @product.productable.reload.attendance_option
   end
 
-  test "narrow preview can be exited or explicitly confirmed at zero refund" do
+  test "a narrow cancellation preview can be exited or confirmed with Back working without Turbo" do
     @original_size = page.current_window.size
     page.current_window.resize_to(390, 844)
     ticket_path = admin_participant_ticket_path(@product.productable)
@@ -57,6 +60,9 @@ class AdminProductAdjustmentsTest < ApplicationSystemTestCase
     click_link "Cancel Product"
     fill_in "Effective date", with: "01/07/2027"
     click_button "Preview cancellation"
+    assert_button "Confirm cancellation"
+    page.refresh
+    find_button("Confirm cancellation").evaluate_script("this.form.dataset.turbo = 'false'")
     click_button "Confirm cancellation"
     assert_text "Product canceled"
     assert @product.reload.canceled?

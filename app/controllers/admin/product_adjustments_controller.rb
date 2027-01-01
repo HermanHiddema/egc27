@@ -27,8 +27,16 @@ class Admin::ProductAdjustmentsController < ApplicationController
     @form = Form.new(defaults.merge("effective_date" => Date.current))
   end
 
-  def return_to_order
-    redirect_to helpers.admin_order_product_return_path(@product)
+  def show_preview
+    no_store
+    @preview_reference = params[:preview_reference]
+    key = preview_cache_key(@preview_reference)
+    @preview = Rails.cache.read(key)&.fetch(:preview) if key
+    unless @preview && @product.product_adjustments.last&.sequence == @preview.sequence
+      return redirect_to helpers.admin_order_product_return_path(@product)
+    end
+
+    render :preview
   end
 
   def preview
@@ -41,9 +49,16 @@ class Admin::ProductAdjustmentsController < ApplicationController
     end
     return render :new if params[:edit_proposal] == "1"
 
-    @preview = workflow.preview(type: @type, effective_date: input[:effective_date], reason: input[:reason],
+    preview = workflow.preview(type: @type, effective_date: input[:effective_date], reason: input[:reason],
       changes: input.slice(*change_fields).to_h)
-    @confirmation = workflow.confirmation_for(@preview)
+    reference = SecureRandom.hex(16)
+    stored = Rails.cache.write(preview_cache_key(reference), { preview:, confirmation: workflow.confirmation_for(preview) },
+      expires_in: ProductAdjustmentWorkflow::PREVIEW_LIFETIME)
+    raise ProductAdjustmentWorkflow::Invalid, "Could not save this preview. Try previewing the adjustment again." unless stored
+
+    navigation = helpers.admin_product_adjustment_navigation(@product, origin: params[:origin])
+    redirect_to preview_admin_order_product_adjustments_path(@order, @product, type: @type, preview_reference: reference, **navigation),
+      status: :see_other
   rescue ProductAdjustmentWorkflow::Invalid => error
     add_european_date_errors(@form)
     @form.errors.add(:base, error.message) if @form.errors.empty?
@@ -51,7 +66,9 @@ class Admin::ProductAdjustmentsController < ApplicationController
   end
 
   def create
-    adjustment = workflow.apply!(params[:confirmation], type: @type)
+    key = preview_cache_key(params[:preview_reference])
+    confirmation = Rails.cache.read(key)&.fetch(:confirmation) if key
+    adjustment = workflow.apply!(confirmation, type: @type)
     redirect_to adjustment_return_path, notice: "#{adjustment.label} applied. Refund due: #{Settlement.format_cents(adjustment.refund_cents)}.",
       status: :see_other
   rescue ProductAdjustmentWorkflow::Invalid => error
@@ -68,6 +85,12 @@ class Admin::ProductAdjustmentsController < ApplicationController
     @product = @order.products.find(params[:product_id])
     @type = params[:type]
     raise ActiveRecord::RecordNotFound unless @type.in?(%w[cancellation change])
+  end
+
+  def preview_cache_key(reference)
+    return unless reference.is_a?(String) && reference.match?(/\A[0-9a-f]{32}\z/)
+
+    ["product-adjustment-preview", current_user.id, @order.id, @product.id, @type, reference]
   end
 
   def change_fields

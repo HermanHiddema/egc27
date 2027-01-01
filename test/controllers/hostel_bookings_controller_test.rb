@@ -272,7 +272,7 @@ class HostelBookingsControllerTest < ActionDispatch::IntegrationTest
       assert_select "span.block", text: /Arrival date:.*→/
     end
     assert_select "h2", text: "Order and payment"
-    assert_select "dt", text: "Total refund due", count: 0
+    assert_select "dt", text: "Expected refunds from adjustments", count: 0
     assert_select "a[href=?]", submitted_order_path(booking.order)
   end
 

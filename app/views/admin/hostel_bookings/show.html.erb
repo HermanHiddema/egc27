@@ -15,7 +15,7 @@
       <div class="mt-6"><%= render "hostel_bookings/price_calculation", hostel_booking: @hostel_booking, admin: true %></div>
       <%= render "admin/product_adjustments/actions", product: @hostel_booking.product, origin: "product" if @hostel_booking.product %>
     </div>
-    <%= render "hostel_bookings/order_details", booking: @hostel_booking, admin: true, refund_due_cents: @refund_due_cents %>
+    <%= render "hostel_bookings/order_details", booking: @hostel_booking, admin: true, expected_refunds_cents: @expected_refunds_cents %>
   </div>
   <%= render "admin/product_adjustments/history", product: @hostel_booking.product if @hostel_booking.product %>
 </div>

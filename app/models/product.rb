@@ -56,7 +56,7 @@ class Product < ApplicationRecord
     product_adjustments.select { |adjustment| adjustment.status == "applied" && !adjustment.initial_state? }
   end
 
-  def total_refund_due_cents
+  def expected_adjustment_refunds_cents
     applied_adjustments.sum(&:refund_cents)
   end
 

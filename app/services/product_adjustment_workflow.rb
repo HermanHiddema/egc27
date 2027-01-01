@@ -4,6 +4,7 @@ class ProductAdjustmentWorkflow
   Preview = Data.define(:type, :effective_date, :reason, :changes, :previous_state, :new_state, :calculation_inputs,
     :refund_cents, :original_price_cents, :sequence)
   PREVIEW_PURPOSE = :product_adjustment_preview
+  PREVIEW_LIFETIME = 30.minutes
   STALE_PREVIEW = "This preview is no longer current. Review the adjustment again."
 
   def self.attendance_options(ticket)
@@ -68,7 +69,7 @@ class ProductAdjustmentWorkflow
   end
 
   def confirmation_for(preview)
-    verifier.generate(confirmation_payload(preview), purpose: PREVIEW_PURPOSE, expires_in: 30.minutes)
+    verifier.generate(confirmation_payload(preview), purpose: PREVIEW_PURPOSE, expires_in: PREVIEW_LIFETIME)
   end
 
   def apply!(token, type: nil)
