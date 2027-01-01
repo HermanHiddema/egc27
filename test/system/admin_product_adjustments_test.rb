@@ -109,6 +109,24 @@ class AdminProductAdjustmentsTest < ApplicationSystemTestCase
     assert_text "Item was canceled on"
   end
 
+  test "a preview restored from the browser cache reloads" do
+    visit admin_order_path(@product.order)
+    click_link "Cancel Product"
+    fill_in "Effective date", with: "15/03/2027"
+    click_button "Preview cancellation"
+    assert_button "Confirm cancellation"
+
+    page.execute_script(<<~JS)
+      document.querySelector("[data-adjustment-preview]").id = "restored-preview";
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }));
+    JS
+    assert_selector "#restored-preview"
+
+    page.execute_script('window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))')
+    assert_no_selector "#restored-preview"
+    assert_button "Confirm cancellation"
+  end
+
   test "the hostel downgrade combines new dates and fewer breakfasts while keeping rooms read-only" do
     booking = users(:one).hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 8, 1),
       single_rooms: 1, double_rooms: 1, breakfasts: 1)
