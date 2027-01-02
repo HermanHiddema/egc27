@@ -2,6 +2,7 @@ class Admin::ProductAdjustmentsController < ApplicationController
   include EuropeanDateParameters
 
   PREVIEW_EXPIRED = "This preview has expired. Start the adjustment again."
+  CHANGE_PREVIEW_UNAVAILABLE = "This Product change preview is no longer available. Check the Product’s current state before starting another change."
 
   class Form
     include ActiveModel::Model
@@ -38,7 +39,7 @@ class Admin::ProductAdjustmentsController < ApplicationController
     end
 
     @preview = Rails.cache.read(key)&.fetch(:preview)
-    return redirect_to adjustment_return_path, alert: PREVIEW_EXPIRED unless @preview
+    return redirect_to adjustment_return_path, alert: preview_unavailable_message unless @preview
 
     unless @product.product_adjustments.last&.sequence == @preview.sequence
       return redirect_to helpers.admin_order_product_return_path(@product)
@@ -77,7 +78,7 @@ class Admin::ProductAdjustmentsController < ApplicationController
     key = preview_cache_key(params[:preview_reference])
     confirmation = Rails.cache.read(key)&.fetch(:confirmation) if key
     if key && !confirmation && !@product.canceled?
-      return redirect_to adjustment_return_path, alert: PREVIEW_EXPIRED, status: :see_other
+      return redirect_to adjustment_return_path, alert: preview_unavailable_message, status: :see_other
     end
 
     adjustment = workflow.apply!(confirmation, type: @type)
@@ -91,6 +92,10 @@ class Admin::ProductAdjustmentsController < ApplicationController
   end
 
   private
+
+  def preview_unavailable_message
+    @type == "change" ? CHANGE_PREVIEW_UNAVAILABLE : PREVIEW_EXPIRED
+  end
 
   def load_product
     @order = Order.find(params[:order_id])

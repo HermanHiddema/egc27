@@ -292,13 +292,13 @@ class Admin::ProductAdjustmentsControllerTest < ActionDispatch::IntegrationTest
       get preview_path("change", preview_reference: reference, **navigation)
       assert_redirected_to admin_hostel_booking_path(booking, **filters)
       follow_redirect!
-      assert_select "[role='alert']", text: "This preview has expired. Start the adjustment again."
+      assert_select "[role='alert']", text: "This Product change preview is no longer available. Check the Product’s current state before starting another change."
       assert_select "a[href=?]", admin_hostel_bookings_path(**filters), text: /Back to hostel bookings/
       assert_select "a", text: "Change Product"
 
       post apply_path("change", **navigation), params: { preview_reference: reference }
       assert_redirected_to admin_hostel_booking_path(booking, **filters), status: :see_other
-      assert_equal "This preview has expired. Start the adjustment again.", flash[:alert]
+      assert_equal "This Product change preview is no longer available. Check the Product’s current state before starting another change.", flash[:alert]
     end
     assert_equal Date.new(2027, 7, 27), booking.reload.departure_date
   end

@@ -96,7 +96,7 @@ class ProductAdjustmentConcurrencyTest < ActiveSupport::TestCase
     token = workflow.confirmation_for(preview)
     payment_started = Queue.new
     allow_payment_commit = Queue.new
-    @created_audit_items = { "Payment" => payments(:paid_payment).id }
+    @created_audit_items = { "Payment" => payments(:paid_payment).id, "Product" => product.id }
 
     writer = Thread.new do
       ActiveRecord::Base.connection_pool.with_connection do
