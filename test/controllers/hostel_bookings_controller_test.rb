@@ -243,7 +243,7 @@ class HostelBookingsControllerTest < ActionDispatch::IntegrationTest
     original_price = Settlement.format_cents(product.price_cents)
     workflow = ProductAdjustmentWorkflow.new(product:, admin: users(:admin))
     preview = workflow.preview(type: "change", effective_date: Date.new(2027, 3, 15),
-      changes: { arrival_date: (booking.arrival_date + 1).iso8601, single_rooms: 1, breakfasts: 1 })
+      changes: { arrival_date: (booking.arrival_date + 1).iso8601, breakfasts: 1 })
     workflow.apply!(workflow.confirmation_for(preview))
     sign_in booking.user
 
@@ -259,7 +259,8 @@ class HostelBookingsControllerTest < ActionDispatch::IntegrationTest
       assert_select "dt", text: "Nights"
       assert_select "dt", text: "1-person room"
       assert_select "dt", text: "Breakfasts per night"
-      assert_select "dd", text: "1", count: 3
+      assert_select "dd", text: "1", count: 2
+      assert_select "dd", text: "2", count: 1
     end
     assert_select "section:has(h2:contains('Original purchase'))" do
       assert_select "dd", text: "2", count: 3
@@ -267,12 +268,58 @@ class HostelBookingsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_select "section:has(h2:contains('Booking changes')) li", count: 1 do
       assert_select "span.font-semibold", text: "Booking was changed on 15/03/2027"
-      assert_select "span.block", text: "2 × 1-person room → 1 × 1-person room"
       assert_select "span.block", text: "2 breakfasts → 1 breakfast per night"
       assert_select "span.block", text: /Arrival date:.*→/
     end
     assert_select "h2", text: "Order and payment"
+    assert_select "dt", text: "Expected refunds from adjustments", count: 0
     assert_select "a[href=?]", submitted_order_path(booking.order)
+  end
+
+  test "historical room changes remain readable and later adjustments use the current rooms" do
+    booking = nil
+    travel_to(Date.new(2027, 1, 15)) do
+      booking = create_booking(single_rooms: 2, double_rooms: 0, breakfasts: 2)
+      pay_adjustment_order(booking.order)
+    end
+    product = booking.product.reload
+    initial = product.product_adjustments.find_by!(sequence: 0)
+    original = initial.new_state.deep_dup
+    original_properties = original.fetch("product_properties")
+    rooms = { "single_rooms" => 0, "double_rooms" => 1 }
+    historical = ProductAdjustment.create_next!(product:, status: "applied", adjustment_type: "change",
+      effective_date: Date.new(2027, 2, 1), admin: users(:admin), refund_cents: 5900,
+      previous_state: { product_properties: original_properties, reference_price_cents: 31_540 },
+      new_state: { product_properties: original_properties.merge(rooms), reference_price_cents: 19_740 })
+    booking.update!(rooms)
+    previous_history = historical.attributes.deep_dup
+    workflow = ProductAdjustmentWorkflow.new(product:, admin: users(:admin))
+    preview = workflow.preview(type: "change", effective_date: Date.new(2027, 3, 15),
+      changes: { arrival_date: booking.arrival_date + 1, breakfasts: 1 })
+    change = workflow.apply!(workflow.confirmation_for(preview))
+
+    assert_equal [19_740, 8885, 5428], [change.previous_state["reference_price_cents"], change.new_state["reference_price_cents"], change.refund_cents]
+    assert_equal rooms, booking.reload.attributes.slice(*rooms.keys)
+    assert_equal rooms, change.new_state.fetch("product_properties").slice(*rooms.keys)
+    assert_equal original, initial.reload.new_state
+    assert_equal previous_history, historical.reload.attributes
+    assert_equal 31_540, product.reload.price_cents
+    assert_equal 31_540, product.order.total_cents
+    assert_equal 31_540, product.order.payments.completed.sole.amount_cents
+
+    cancellation = workflow.preview(type: "cancellation", effective_date: Date.new(2027, 4, 1))
+    assert_equal 2221, cancellation.refund_cents
+    assert_equal rooms, cancellation.new_state.fetch("product_properties").slice(*rooms.keys)
+
+    sign_in booking.user
+    get hostel_booking_path(booking)
+    assert_response :success
+    assert_select "section:has(h2:contains('Booking details')) dt", text: "2-person room"
+    assert_select "section:has(h2:contains('Original purchase')) dt", text: "1-person room"
+    assert_select "section:has(h2:contains('Booking changes')) li", count: 2
+    assert_select "span.block", text: "2 × 1-person room → 0 × 1-person room"
+    assert_select "span.block", text: "0 × 2-person room → 1 × 2-person room"
+    assert_select "span.block", text: "2 breakfasts → 1 breakfast per night"
   end
 
   test "new has an element for the live price calculation" do

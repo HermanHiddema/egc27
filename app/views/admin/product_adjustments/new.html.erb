@@ -25,19 +25,9 @@
               <div><%= form.label field, label, class: "block font-semibold" %><%= render "shared/european_date_field", form:, field:, required: true %></div>
             <% end %>
           </div>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <% HostelBooking::ROOM_TYPES.each do |room| %>
-              <% next if @product.productable[room].zero? %>
-              <% label = HostelPricing::ROOM_TYPES.fetch(room).fetch(:label) %>
-              <div>
-                <%= form.label room, label, class: "mb-1 block font-semibold" %>
-                <%= render "hostel_bookings/quantity_field", form:, attribute: room, label:, max: @product.productable[room], decrease_only: true %>
-              </div>
-            <% end %>
-            <div>
-              <%= form.label :breakfasts, "Breakfasts per night", class: "mb-1 block font-semibold" %>
-              <%= render "hostel_bookings/quantity_field", form:, attribute: :breakfasts, label: "breakfasts", max: @product.productable.breakfasts, decrease_only: true %>
-            </div>
+          <div>
+            <%= form.label :breakfasts, "Breakfasts per night", class: "mb-1 block font-semibold" %>
+            <%= render "hostel_bookings/quantity_field", form:, attribute: :breakfasts, label: "breakfasts", max: @product.productable.breakfasts, decrease_only: true %>
           </div>
         <% end %>
       <% end %>

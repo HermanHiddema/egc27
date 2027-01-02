@@ -10,11 +10,13 @@ document.addEventListener("turbo:before-prefetch", (event) => {
   if (link.origin === window.location.origin && paths.includes(link.pathname)) event.preventDefault()
 })
 
-// Browser history can restore a previously dismissed dialog without a request.
+// Browser history can restore a dismissed dialog or a consumed preview without a request.
 window.addEventListener("pageshow", (event) => {
   const basketPath = document.querySelector('meta[name="shopping-basket-path"]')?.content
   if (event.persisted && basketPath && window.location.pathname === basketPath) {
     sessionStorage.setItem("restoring-basket", "true")
+    window.location.reload()
+  } else if (event.persisted && document.querySelector("[data-adjustment-preview]")) {
     window.location.reload()
   }
 })

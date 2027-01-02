@@ -1,23 +1,25 @@
+<% turbo_exempts_page_from_cache %>
 <% cancellation = @preview.type == "cancellation" %>
 <% navigation = admin_product_adjustment_navigation(@product, origin: params[:origin]) %>
 <% previous = @preview.previous_state %>
 <% proposed = @preview.new_state %>
 <% inputs = @preview.calculation_inputs %>
-<div class="container-wide max-w-3xl py-10">
+<% hostel_booking = @product.productable.is_a?(HostelBooking) %>
+<div class="container-wide max-w-3xl py-10" data-adjustment-preview>
   <h1 class="mb-5 text-3xl font-bold"><%= cancellation ? "Cancel" : "Change" %> <%= adjustment_product_label(@product) %>?</h1>
   <section class="space-y-4 rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
     <p><strong>Order:</strong> <%= link_to "##{@order.id}", admin_order_path(@order), class: "text-brand-blue-700 underline" %></p>
     <div class="grid gap-3 sm:grid-cols-2">
-      <div class="rounded bg-neutral-100 p-3">
-        <h2 class="font-semibold">Current entitlement</h2>
-        <p><%= adjustment_entitlement_summary(@product, previous.fetch("product_properties")) %></p>
-        <p class="text-sm text-neutral-700">Reference value <%= Settlement.format_cents(previous.fetch("reference_price_cents")) %></p>
-      </div>
-      <div class="rounded bg-neutral-100 p-3">
-        <h2 class="font-semibold">Proposed entitlement</h2>
-        <p><%= cancellation ? "Canceled" : adjustment_entitlement_summary(@product, proposed.fetch("product_properties")) %></p>
-        <p class="text-sm text-neutral-700">Reference value <%= Settlement.format_cents(proposed.fetch("reference_price_cents")) %></p>
-      </div>
+      <% [["Current entitlement", previous, false], ["Proposed entitlement", proposed, cancellation]].each do |heading, state, canceled| %>
+        <div class="rounded bg-neutral-100 p-3">
+          <h2 class="<%= class_names("font-semibold", "text-sm" => hostel_booking) %>"><%= heading %></h2>
+          <% lines = canceled ? ["Canceled"] : adjustment_entitlement_lines(@product, state.fetch("product_properties")) %>
+          <% lines.each do |line| %>
+            <p><%= line %></p>
+          <% end %>
+          <p class="text-sm text-neutral-700">Reference value <%= Settlement.format_cents(state.fetch("reference_price_cents")) %></p>
+        </div>
+      <% end %>
     </div>
     <% unless cancellation %><hr class="border-gray-300"><% end %>
     <dl class="grid gap-3 sm:grid-cols-2">
@@ -26,17 +28,16 @@
       <div><dt class="font-semibold">Original pricing basis</dt><dd><%= adjustment_pricing_basis_label(inputs.fetch(:pricing_basis)) %></dd></div>
       <% unless cancellation %><div><dt class="font-semibold">Original-rate price difference</dt><dd><%= Settlement.format_cents(inputs.fetch(:reference_difference_cents)) %></dd></div><% end %>
       <div><dt class="font-semibold">Refund percentage</dt><dd><%= inputs.fetch(:refund_percentage) %>%</dd></div>
-      <div><dt class="font-semibold">Refund due</dt><dd data-refund-due><%= Settlement.format_cents(@preview.refund_cents) %></dd></div>
+      <div><dt class="font-semibold">Expected refund</dt><dd data-expected-refund><%= Settlement.format_cents(@preview.refund_cents) %></dd></div>
       <% if @preview.reason %><div class="sm:col-span-2"><dt class="font-semibold">Reason</dt><dd><%= @preview.reason %></dd></div><% end %>
     </dl>
     <div class="rounded bg-amber-50 p-4 text-amber-900">
       <p class="font-semibold"><%= product_adjustment_effect(@product, @preview.type) %></p>
-      <% if @preview.refund_cents.positive? %><p>The refund still needs to be issued separately.</p><% end %>
     </div>
     <div class="flex flex-wrap items-center gap-3">
       <%= button_to(cancellation ? "Confirm cancellation" : "Confirm change",
         admin_order_product_adjustments_path(@order, @product, type: @type, **navigation),
-        params: { confirmation: @confirmation }, class: "btn-primary cursor-pointer") %>
+        params: { preview_reference: @preview_reference }, class: "btn-primary cursor-pointer") %>
       <%= button_to "Edit proposal", preview_admin_order_product_adjustments_path(@order, @product, type: @type, **navigation),
         params: { edit_proposal: "1", adjustment: @preview.changes.merge(effective_date: @preview.effective_date.iso8601, reason: @preview.reason) },
         form: { data: { turbo: false } }, class: "btn-secondary cursor-pointer" %>

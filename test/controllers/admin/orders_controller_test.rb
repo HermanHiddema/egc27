@@ -74,7 +74,7 @@ class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
     get admin_order_path(order)
     assert_response :success
     assert_select "li#product-#{product.id}" do
-      assert_select "a[href=?]", admin_donation_path(donation), text: "Donation ##{donation.id}"
+      assert_select "a[href=?]", admin_donation_path(donation, from_order: "1"), text: "Donation ##{donation.id}"
       assert_select "a[href=?]", admin_participant_path(participant), text: "#{participant.first_name} #{participant.last_name}"
     end
     headings = css_select("section h2").map(&:text)
@@ -111,7 +111,7 @@ class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "a[href=?][title=?]", admin_user_path(order.user), "User ID: #{order.user.id}", text: order.user.display_name
     assert_select "section", text: /Order history/ do
-      assert_select "a[href=?]", admin_hostel_booking_path(booking), text: "HostelBooking ##{booking.id}"
+      assert_select "a[href=?]", admin_hostel_booking_path(booking, from_order: "1"), text: "HostelBooking ##{booking.id}"
       assert_select "li", text: /HostelBooking #999999 removed/
     end
   end
@@ -202,24 +202,41 @@ end
     ticket = participant_tickets(:three)
     participant = ticket.participant
 
-    get admin_order_path(ticket.order)
+    filters = { sort: "submitted", direction: "desc", status: ["awaiting"] }
+    get admin_order_path(ticket.order, **filters)
 
     assert_response :success
-    assert_select "a[href=?]", admin_participant_ticket_path(ticket), text: "Participant ticket ##{ticket.id}"
+    detail_path = admin_participant_ticket_path(ticket, from_order: "1", **filters)
+    assert_select "a[href=?]", detail_path, text: "Participant ticket ##{ticket.id}"
     assert_select "a[href=?]", admin_participant_path(participant), text: "#{participant.first_name} #{participant.last_name}"
     assert_select "p", text: "#{CongressPassPricing.new(attendance_option: participant.attendance_option).attendance_label} · age #{participant.age_group}"
     assert_select "a[href=?]", edit_admin_participant_path(participant), count: 0
     assert_match(/Participant ticket ##{ticket.id}<\/a>\s+for\s+<a/, response.body)
+
+    get detail_path
+    assert_response :success
+    assert_select "a[href=?]", admin_order_path(ticket.order, anchor: "product-#{ticket.product.id}", **filters), text: "Back to Order"
+    assert_select "a", text: "Back to participant", count: 0
+
+    get admin_participant_ticket_path(ticket)
+    assert_select "a[href=?]", admin_participant_path(participant), text: "Back to participant"
   end
 
   test "order products link to hostel booking details" do
     booking = users(:one).hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 26), single_rooms: 1)
     sign_in users(:admin)
 
-    get admin_order_path(booking.order)
+    filters = { sort: "total", direction: "asc", status: ["paid", "pending"] }
+    get admin_order_path(booking.order, **filters)
 
     assert_response :success
-    assert_select "a[href=?]", admin_hostel_booking_path(booking), text: "Hostel booking ##{booking.id}"
+    detail_path = admin_hostel_booking_path(booking, from_order: "1", **filters)
+    assert_select "a[href=?]", detail_path, text: "Hostel booking ##{booking.id}"
+
+    get detail_path
+    assert_response :success
+    assert_select "a[href=?]", admin_order_path(booking.order, anchor: "product-#{booking.product.id}", **filters), text: "Back to Order"
+    assert_select "a", text: /Back to hostel bookings/, count: 0
   end
 
   test "an admin can cancel an unpaid order while preserving history and recording the actor" do

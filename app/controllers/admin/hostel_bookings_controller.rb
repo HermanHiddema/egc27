@@ -29,6 +29,7 @@ class Admin::HostelBookingsController < ApplicationController
 
   def show
     @hostel_booking = HostelBooking.includes(:user, product: :product_adjustments, order: :payments).find(params[:id])
+    @expected_refunds_cents = @hostel_booking.product&.expected_adjustment_refunds_cents
   end
 
   private

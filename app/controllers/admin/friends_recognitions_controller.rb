@@ -4,12 +4,14 @@ class Admin::FriendsRecognitionsController < ApplicationController
 
   def update_membership
     membership = @participant.friend_memberships.find(params[:membership_id])
+    navigation = params[:from_order] == "1" ? helpers.admin_order_product_detail_params : {}
+    destination = admin_friend_membership_path(membership, **navigation)
     update_recognition!(membership, params.require(:friend_membership).permit(:show_badge, :show_in_sponsor_list))
-    redirect_to admin_friend_membership_path(membership), notice: "Friends recognition preferences updated."
+    redirect_to destination, notice: "Friends recognition preferences updated."
   rescue ActiveRecord::RecordInvalid => e
-    redirect_to admin_friend_membership_path(membership), alert: e.record.errors.full_messages.to_sentence
+    redirect_to destination, alert: e.record.errors.full_messages.to_sentence
   rescue ActiveRecord::RecordNotSaved => e
-    redirect_to admin_friend_membership_path(membership), alert: e.message
+    redirect_to destination, alert: e.message
   end
 
   def update_donation

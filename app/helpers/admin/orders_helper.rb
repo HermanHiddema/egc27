@@ -1,5 +1,5 @@
 module Admin::OrdersHelper
-  def admin_order_history_event(version)
+  def admin_order_history_event(version, from_order: false)
     case version.item_type
     when "Order"
       changes = version.object_changes.present? ? (PaperTrail.serializer.load(version.object_changes) || {}) : {}
@@ -14,11 +14,12 @@ module Admin::OrdersHelper
       type, id = @history_product_references[version.id]
       label = type.present? && id.present? ? "#{type} ##{id}" : "Product ##{version.item_id}"
       item = @history_product_items[[type, id]]
+      navigation = from_order && item&.product&.order_id == @order.id ? admin_order_product_detail_params : {}
       path = case item
-      when ParticipantTicket then admin_participant_ticket_path(item)
-      when HostelBooking then admin_hostel_booking_path(item) if item.product
-      when FriendMembership then admin_friend_membership_path(item) if item.product
-      when Donation then admin_donation_path(item) if item.product
+      when ParticipantTicket then admin_participant_ticket_path(item, **navigation)
+      when HostelBooking then admin_hostel_booking_path(item, **navigation) if item.product
+      when FriendMembership then admin_friend_membership_path(item, **navigation) if item.product
+      when Donation then admin_donation_path(item, **navigation) if item.product
       end
       action = case version.event
       when "create" then "added"
@@ -45,6 +46,18 @@ module Admin::OrdersHelper
     statuses = statuses.select { |status| Admin::OrdersController::STATUS_FILTERS.include?(status) }.uniq
     overview[:status] = statuses if statuses.any?
     overview
+  end
+
+  def admin_order_navigation_params
+    admin_orders_overview_params.merge(return_order_id: params[:return_order_id].to_s[/\A\d+\z/]).compact
+  end
+
+  def admin_order_product_detail_params
+    admin_order_navigation_params.merge(from_order: "1")
+  end
+
+  def admin_order_product_return_path(product)
+    admin_order_path(product.order, **admin_order_navigation_params, anchor: "product-#{product.id}")
   end
 
   def admin_order_cancellation_message(order)

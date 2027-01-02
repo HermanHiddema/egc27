@@ -25,7 +25,7 @@ class ProductAdjustmentWorkflowTest < ActiveSupport::TestCase
 
     second = apply(@workflow, "change", Date.new(2027, 5, 15), "attendance_option" => "weekend_only")
     assert_equal 2000, second.refund_cents
-    assert_equal 3000, second.calculation_inputs["reserved_refund_cents"]
+    assert_equal 3000, second.calculation_inputs["prior_expected_refunds_cents"]
     assert_equal 13_000, second.previous_state["reference_price_cents"]
     assert_equal 5000, second.new_state["reference_price_cents"]
 
@@ -128,28 +128,34 @@ class ProductAdjustmentWorkflowTest < ActiveSupport::TestCase
     end
   end
 
-  test "hostel change reduces accommodation and breakfasts at original rates and allows further reduction" do
-    booking = hostel_booking
+  test "hostel changes shorten stays and reduce breakfasts at original rates without changing rooms" do
+    booking = nil
+    travel_to(Date.new(2027, 1, 15)) { booking = hostel_booking }
     product = booking.product
     initial = product.product_adjustments.find_by!(sequence: 0).new_state
     facts = financial_values(product)
     old_booking_amount = booking.amount_cents
     old_rates = booking.attributes.slice("single_room_price_cents", "female_dorm_bed_price_cents", "priced_on")
+    rooms = booking.attributes.slice(*HostelBooking::ROOM_TYPES)
     workflow = ProductAdjustmentWorkflow.new(product:, admin: users(:admin))
-    date = Date.new(2027, 5, 1)
 
-    first = apply(workflow, "change", date, "arrival_date" => "2027-07-26", "single_rooms" => 1,
-      "female_dorm_beds" => 0, "breakfasts" => 1)
-    assert_equal 2 * (old_rates.fetch("single_room_price_cents") + 985), first.new_state["reference_price_cents"]
-    assert_equal RefundPolicy.refund_cents(amount_cents: old_booking_amount - first.new_state["reference_price_cents"], effective_date: date),
-      first.refund_cents
-    assert_equal 1, booking.reload.single_rooms
-    assert_equal 0, booking.female_dorm_beds
+    first = apply(workflow, "change", Date.new(2027, 3, 15), "arrival_date" => "2027-07-26", "breakfasts" => 1)
+    assert_equal [74_680, 35_370, 19_655], [first.previous_state["reference_price_cents"], first.new_state["reference_price_cents"], first.refund_cents]
+    assert_equal rooms, first.previous_state.fetch("product_properties").slice(*rooms.keys)
+    assert_equal rooms, first.new_state.fetch("product_properties").slice(*rooms.keys)
+    assert_equal rooms, booking.reload.attributes.slice(*rooms.keys)
     assert_equal 1, booking.breakfasts
     assert_equal 2, booking.nights
-    second = apply(workflow, "change", Date.new(2027, 7, 1), "departure_date" => "2027-07-27", "breakfasts" => 0)
-    assert_equal 0, second.refund_cents
-    assert_equal old_rates.fetch("single_room_price_cents"), second.new_state["reference_price_cents"]
+
+    second = apply(workflow, "change", Date.new(2027, 5, 1), "breakfasts" => 0)
+    assert_equal [35_370, 33_400, 493], [second.previous_state["reference_price_cents"], second.new_state["reference_price_cents"], second.refund_cents]
+    assert_equal 2, booking.reload.nights
+    assert_equal 0, booking.breakfasts
+
+    third = apply(workflow, "change", Date.new(2027, 7, 1), "departure_date" => "2027-07-27")
+    assert_equal [33_400, 16_700, 0], [third.previous_state["reference_price_cents"], third.new_state["reference_price_cents"], third.refund_cents]
+    assert_equal 1, booking.reload.nights
+    assert_equal rooms, booking.attributes.slice(*rooms.keys)
     assert_equal facts, financial_values(product)
     assert_equal old_booking_amount, booking.reload.amount_cents
     assert_equal old_rates, booking.attributes.slice(*old_rates.keys)
@@ -157,19 +163,37 @@ class ProductAdjustmentWorkflowTest < ActiveSupport::TestCase
     assert_includes HostelBooking.active_bookings, booking
   end
 
-  test "hostel rejects extensions exchanges quantity increases and invalid reduced stays" do
+  test "hostel rejects shifts extensions invalid stays and invalid breakfast quantities" do
     booking = hostel_booking
     workflow = ProductAdjustmentWorkflow.new(product: booking.product, admin: users(:admin))
-    invalid_changes = [
-      { departure_date: "2027-08-03" }, { arrival_date: "2027-07-23" }, { arrival_date: "2027-07-28" },
-      { single_rooms: 0, female_dorm_beds: 0 }, { single_rooms: 1, female_dorm_beds: 0 },
-      { single_rooms: 0, double_rooms: 1 }, { female_dorm_beds: 2 }, { breakfasts: 3 },
-      { single_rooms: 2 }, { single_rooms: "1.5" }, { breakfasts: -1 }
-    ]
-    invalid_changes.each do |changes|
-      assert_raises(ProductAdjustmentWorkflow::Invalid, changes.inspect) do
+    {
+      { departure_date: "2027-08-03" } => /within the current stay/,
+      { arrival_date: "2027-07-29", departure_date: "2027-07-30" } => /within the current stay/,
+      { arrival_date: "2027-07-23" } => /can not be before 24 July 2027/,
+      { departure_date: "2027-08-09" } => /can not be after 8 August 2027/,
+      { arrival_date: "2027-07-28" } => /must be after the arrival date/,
+      { arrival_date: "2027-07-29" } => /must be after the arrival date/,
+      { breakfasts: 3 } => /Breakfast quantities can only decrease/,
+      { breakfasts: 4, arrival_date: "2027-07-25" } => /can not be more than the number of beds \(3\)/,
+      { breakfasts: -1 } => /must be a whole number/,
+      { breakfasts: 2 } => /Reduce at least one part/
+    }.each do |changes, message|
+      error = assert_raises(ProductAdjustmentWorkflow::Invalid, changes.inspect) do
         workflow.preview(type: "change", effective_date: Date.current, changes:)
       end
+      assert_match message, error.message
+    end
+    assert_equal 1, booking.product.product_adjustments.count
+  end
+
+  test "hostel rejects room changes even when they accompany a shorter stay" do
+    booking = hostel_booking
+    workflow = ProductAdjustmentWorkflow.new(product: booking.product, admin: users(:admin))
+    [{ single_rooms: 1 }, { female_dorm_beds: 0, mixed_dorm_beds: 1 }, { double_rooms: 1 }].each do |rooms|
+      error = assert_raises(ProductAdjustmentWorkflow::Invalid) do
+        workflow.preview(type: "change", effective_date: Date.current, changes: rooms.merge(arrival_date: "2027-07-25"))
+      end
+      assert_equal "Only stay dates and breakfasts can change.", error.message
     end
     assert_equal 1, booking.product.product_adjustments.count
   end
@@ -236,15 +260,9 @@ class ProductAdjustmentWorkflowTest < ActiveSupport::TestCase
     assert_equal "email_confirmed", visitor.status
   end
 
-  test "unpaid invalid fully reversed uncertain and unresolved products cannot be adjusted" do
+  test "unpaid Products invalidated tickets and Products with pending adjustments cannot be adjusted" do
     unpaid = ProductAdjustmentWorkflow.new(product: products(:one), admin: users(:admin))
     assert_raises(ProductAdjustmentWorkflow::Invalid) { unpaid.preview(type: "cancellation", effective_date: Date.current) }
-    @payment.update_columns(amount_refunded_cents: @payment.amount_cents)
-    assert_raises(ProductAdjustmentWorkflow::Invalid) { @workflow.preview(type: "cancellation", effective_date: Date.current) }
-    @payment.update_columns(amount_refunded_cents: 0, amount_charged_back_cents: 100)
-    error = assert_raises(ProductAdjustmentWorkflow::Invalid) { @workflow.preview(type: "cancellation", effective_date: Date.current) }
-    assert_match(/manual reconciliation/i, error.message)
-    @payment.update_columns(amount_charged_back_cents: 0)
     @product.productable.invalidate_admission!
     assert_raises(ProductAdjustmentWorkflow::Invalid) { @workflow.preview(type: "cancellation", effective_date: Date.current) }
     @product.productable.update_columns(invalidated_at: nil)
@@ -253,19 +271,22 @@ class ProductAdjustmentWorkflowTest < ActiveSupport::TestCase
     assert_raises(ProductAdjustmentWorkflow::Invalid) { @workflow.preview(type: "cancellation", effective_date: Date.current) }
   end
 
-  test "known single-product partial refunds are counted and uncertain follow-up refunds block application" do
-    @payment.update_columns(amount_refunded_cents: 1000)
+  test "a Payment reversal and reconciliation flag leave an adjustment preview and confirmation unchanged" do
     first = apply(@workflow, "change", Date.new(2027, 3, 15), "attendance_option" => "weekend_only")
-    assert_equal 1000, first.calculation_inputs["refunded_cents"]
-    assert @workflow.preview(type: "cancellation", effective_date: Date.new(2027, 3, 16))
-    @payment.update_columns(amount_refunded_cents: 1200)
-    preview_error = assert_raises(ProductAdjustmentWorkflow::Invalid) do
-      @workflow.preview(type: "cancellation", effective_date: Date.new(2027, 3, 16))
-    end
-    assert_match(/manual reconciliation/i, preview_error.message)
+    date = Date.new(2027, 3, 16)
+    preview = @workflow.preview(type: "cancellation", effective_date: date)
+    confirmation = @workflow.confirmation_for(preview)
+    @payment.update_columns(amount_refunded_cents: 16_000, amount_charged_back_cents: 3000, reconciliation_required: true)
+    assert_not @product.productable.reload.valid_admission?
+    assert_equal preview, @workflow.preview(type: "cancellation", effective_date: date)
+
+    cancellation = @workflow.apply!(confirmation)
+    assert_equal 2500, cancellation.refund_cents
+    assert_equal first.refund_cents + cancellation.refund_cents, @product.reload.expected_adjustment_refunds_cents
+    assert_equal [16_000, 3000, true], @payment.reload.attributes.values_at("amount_refunded_cents", "amount_charged_back_cents", "reconciliation_required")
   end
 
-  test "an earlier paid upgrade increases refundable value when its Payment is verified" do
+  test "an earlier applied charge increases the recorded refundable value independently of its Payment" do
     product = products(:two)
     initial = capture_initial_state(product)
     properties = initial.new_state.fetch("product_properties")
@@ -282,51 +303,63 @@ class ProductAdjustmentWorkflowTest < ActiveSupport::TestCase
     workflow = ProductAdjustmentWorkflow.new(product:, admin: users(:admin))
 
     Payment.where(id: charge_id).update_all(status: "failed")
-    error = assert_raises(ProductAdjustmentWorkflow::Invalid) { workflow.preview(type: "cancellation", effective_date: date) }
-    assert_match(/manual reconciliation/i, error.message)
-    Payment.where(id: charge_id).update_all(status: "paid")
     adjustment = apply(workflow, "cancellation", date)
     assert_equal 13_000, adjustment.refund_cents
-    assert_equal 8000, adjustment.calculation_inputs["paid_adjustments_cents"]
+    assert_equal 8000, adjustment.calculation_inputs["applied_charge_cents"]
     assert_equal 5000, product.reload.price_cents
     assert_equal 8000, Payment.find(charge_id).amount_cents
   end
 
-  test "a documented prior refund reduces its expectation without double counting" do
+  test "an earlier adjustment keeps its expected refund after an actual refund is recorded" do
     original = @initial.new_state.fetch("product_properties")
     reduced = original.merge("attendance_option" => "weekend_only")
     @product.productable.update!(attendance_option_override: "weekend_only")
     refund = Refund.create!(payment: @payment, settlement: settlements(:paid_out), mollie_refund_id: "re_adjustment1",
       status: "refunded", amount_cents: 12_000)
     @payment.update_columns(amount_refunded_cents: 12_000)
-    ProductAdjustment.create_next!(product: @product, status: "applied", adjustment_type: "change",
+    earlier = ProductAdjustment.create_next!(product: @product, status: "applied", adjustment_type: "change",
       admin: users(:admin), effective_date: Date.new(2027, 1, 15),
       previous_state: { product_properties: original }, new_state: { product_properties: reduced },
       refund_cents: 14_000, settlement_references: { refund_ids: [refund.id] })
 
     cancellation = apply(@workflow, "cancellation", Date.new(2027, 1, 31))
-    assert_equal 12_000, cancellation.calculation_inputs["refunded_cents"]
-    assert_equal 2000, cancellation.calculation_inputs["reserved_refund_cents"]
+    assert_equal 14_000, cancellation.calculation_inputs["prior_expected_refunds_cents"]
     assert_equal 5000, cancellation.refund_cents
+    assert_equal 14_000, earlier.reload.refund_cents
+    assert_equal({ "refund_ids" => [refund.id] }, earlier.settlement_references)
     assert_equal 12_000, @payment.reload.amount_refunded_cents
   end
 
-  test "unattributed refunds on mixed Orders require reconciliation without changes" do
-    with_friends_enabled do
-      participant = participants(:four)
-      order = participant.user.draft_order!
-      donation = FriendsPurchaseService.add_donation!(order:, participant:, amount_cents: 5000, actor: participant.user)
-      FriendsPurchaseService.add_membership!(order:, participant:, tier: "bronze", actor: participant.user)
-      payment = pay_adjustment_order(order)
-      payment.update_columns(amount_refunded_cents: 100)
-      workflow = ProductAdjustmentWorkflow.new(product: donation, admin: users(:admin))
-      error = assert_raises(ProductAdjustmentWorkflow::Invalid) do
-        workflow.preview(type: "cancellation", effective_date: Date.current)
-      end
-      assert_match(/manual reconciliation/i, error.message)
-      assert_not donation.reload.canceled?
-      assert_equal 1, donation.product_adjustments.count
+  test "a mixed Order refund and chargeback leave the expected cancellation refund of each Product unchanged" do
+    user = users(:one)
+    bookings = 2.times.map do
+      user.hostel_bookings.create!(arrival_date: Date.new(2027, 7, 24), departure_date: Date.new(2027, 7, 26), single_rooms: 1)
     end
+    tickets = 2.times.map do
+      participant = participants(:one).dup
+      participant.assign_attributes(uuid: SecureRandom.uuid, egd_pin: nil)
+      participant.save!
+      participant.add_ticket_to_draft_order!
+    end
+    order = bookings.first.order
+    assert_equal order.products.pluck(:id).sort, [*bookings, *tickets].map { |item| item.product.id }.sort
+    payment = pay_adjustment_order(order)
+    refund = settlements(:paid_out).refunds.create!(payment:, mollie_refund_id: "re_mixed_order", status: "refunded", amount_cents: 1500)
+    chargeback = settlements(:paid_out).chargebacks.create!(payment:, mollie_chargeback_id: "chb_mixed_order", amount_cents: 3000)
+    payment.update_columns(amount_refunded_cents: 1500, amount_charged_back_cents: 3000)
+    actual_records = [payment, refund, chargeback].map { |record| record.reload.attributes }
+
+    assert_no_difference ["Payment.count", "Refund.count", "Chargeback.count"] do
+      order.products.each do |product|
+        workflow = ProductAdjustmentWorkflow.new(product:, admin: users(:admin))
+        adjustment = apply(workflow, "cancellation", Date.new(2027, 1, 31))
+        assert_equal product.price_cents, adjustment.refund_cents
+        assert_equal product.price_cents, product.reload.expected_adjustment_refunds_cents
+        assert_empty adjustment.settlement_references
+        assert product.canceled?
+      end
+    end
+    assert_equal actual_records, [payment, refund, chargeback].map { |record| record.reload.attributes }
   end
 
   test "failed entitlement write rolls back the adjustment and leaves the original transaction intact" do

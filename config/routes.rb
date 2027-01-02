@@ -264,6 +264,7 @@ Rails.application.routes.draw do
       resources :products, only: [:edit, :update], controller: "order_products" do
         resources :adjustments, only: [:new, :create], controller: "product_adjustments" do
           post :preview, on: :collection
+          get :preview, action: :show_preview, as: nil, on: :collection
         end
       end
       resources :payments, only: [:new, :create], controller: "order_payments"

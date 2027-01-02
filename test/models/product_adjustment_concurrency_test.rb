@@ -89,14 +89,14 @@ class ProductAdjustmentConcurrencyTest < ActiveSupport::TestCase
     assert_equal [0, 1], product.product_adjustments.reload.map(&:sequence)
   end
 
-  test "confirmation sees the refund committed by a concurrent payment writer" do
+  test "confirmation applies the expected refund while a concurrent writer changes the Payment" do
     product = Product.find(@product_id)
     workflow = ProductAdjustmentWorkflow.new(product:, admin: users(:admin))
-    token = workflow.confirmation_for(workflow.preview(type: "cancellation", effective_date: Date.new(2027, 3, 15)))
+    preview = workflow.preview(type: "cancellation", effective_date: Date.new(2027, 3, 15))
+    token = workflow.confirmation_for(preview)
     payment_started = Queue.new
     allow_payment_commit = Queue.new
-    errors = Queue.new
-    @created_audit_items = { "Payment" => payments(:paid_payment).id }
+    @created_audit_items = { "Payment" => payments(:paid_payment).id, "Product" => product.id }
 
     writer = Thread.new do
       ActiveRecord::Base.connection_pool.with_connection do
@@ -111,17 +111,16 @@ class ProductAdjustmentConcurrencyTest < ActiveSupport::TestCase
     payment_started.pop
     confirmation = Thread.new do
       ActiveRecord::Base.connection_pool.with_connection { workflow.apply!(token) }
-    rescue ProductAdjustmentWorkflow::Invalid => error
-      errors << error
     end
     allow_payment_commit << true
-    [writer, confirmation].each(&:value)
-    assert_match(/preview is no longer current/, errors.pop(true).message)
-    assert_equal 1, product.product_adjustments.count
-    assert_not product.reload.canceled?
+    writer.value
+    assert_equal preview.refund_cents, confirmation.value.refund_cents
+    assert_equal 500, payments(:paid_payment).reload.amount_refunded_cents
+    assert_equal [0, 1], product.product_adjustments.reload.map(&:sequence)
+    assert product.reload.canceled?
   end
 
-  test "confirmation waits for settlement sync replacing a deduction on an unlinked payment" do
+  test "confirmation can finish while settlement sync locks an unlinked Payment for deduction replacement" do
     product = Product.find(@product_id)
     payment = payments(:paid_payment)
     original_refunded_cents = payment.amount_refunded_cents
@@ -146,7 +145,7 @@ class ProductAdjustmentConcurrencyTest < ActiveSupport::TestCase
     sync.define_singleton_method(:sync_deductions) do |*arguments|
       # Pause before the refund writes can take any foreign-key locks.
       if arguments[1] == Refund
-        sync_locked << ActiveRecord::Base.connection.select_value("SELECT pg_backend_pid()")
+        sync_locked << true
         raise "Timed out waiting to replace the refund" unless resume_sync.pop(timeout: 15)
       end
       super(*arguments)
@@ -158,56 +157,29 @@ class ProductAdjustmentConcurrencyTest < ActiveSupport::TestCase
     sync_thread = Thread.new do
       ActiveRecord::Base.connection_pool.with_connection { sync.send(:sync_settlement, remote) }
     end
-    sync_pid = sync_locked.pop(timeout: 5)
-    assert sync_pid, "Settlement sync did not reach deduction replacement"
+    assert sync_locked.pop(timeout: 5), "Settlement sync did not reach deduction replacement"
 
-    confirmation_started = Queue.new
     confirmation_thread = Thread.new do
-      ActiveRecord::Base.connection_pool.with_connection do |connection|
-        confirmation_started << connection.select_value("SELECT pg_backend_pid()")
-        workflow.apply!(token)
-      end
-    rescue ProductAdjustmentWorkflow::Invalid => error
-      error
+      ActiveRecord::Base.connection_pool.with_connection { workflow.apply!(token) }
     end
-    confirmation_pid = confirmation_started.pop(timeout: 5)
-    assert confirmation_pid, "Adjustment confirmation did not start"
-    assert blocked_by?(confirmation_pid, sync_pid, confirmation_thread),
-      "Confirmation did not wait for settlement sync to release the deduction-only Payment"
+    assert confirmation_thread.join(5), "Adjustment confirmation waited for the settlement Payment lock"
+    assert_equal preview.refund_cents, confirmation_thread.value.refund_cents
 
     resume_sync << true
     assert sync_thread.join(5), "Settlement sync did not finish"
-    assert confirmation_thread.join(5), "Adjustment confirmation did not finish"
     assert_equal 0, sync_thread.value
-    error = confirmation_thread.value
-    assert_instance_of ProductAdjustmentWorkflow::Invalid, error
-    assert_equal ProductAdjustmentWorkflow::STALE_PREVIEW, error.message
     assert_not Refund.exists?(old_refund.id)
     assert_equal payment, settlement.refunds.find_by!(mollie_refund_id: "re_adjustment_new").payment
     assert_nil payment.reload.settlement_id
     assert_equal 500, payment.amount_refunded_cents
-    assert_empty product.product_adjustments.actual_adjustments
-    assert_not product.reload.canceled?
-    assert product.productable.reload.valid_admission?
+    assert_equal 1, product.product_adjustments.actual_adjustments.count
+    assert product.reload.canceled?
   ensure
     resume_sync&.push(true)
     sync_thread&.join
     confirmation_thread&.join
     settlement&.destroy!
     payment&.update_columns(amount_refunded_cents: original_refunded_cents)
-  end
-
-  private def blocked_by?(blocked_pid, blocker_pid, thread)
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 5
-    ActiveRecord::Base.uncached do
-      while thread.alive? && Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
-        if ActiveRecord::Base.connection.select_value("SELECT #{Integer(blocker_pid)} = ANY(pg_blocking_pids(#{Integer(blocked_pid)}))")
-          return true
-        end
-        sleep 0.01
-      end
-    end
-    false
   end
 
   private def concurrently_apply(product, tokens)

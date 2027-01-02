@@ -37,6 +37,7 @@ class HostelBooking < ApplicationRecord
   end
 
   ROOM_TYPES = HostelPricing::ROOM_TYPES.keys.freeze
+  ADJUSTMENT_FIELDS = %w[arrival_date departure_date breakfasts].freeze
   ROOM_PRICE_COLUMNS = {
     "single_rooms" => :single_room_price_cents,
     "double_rooms" => :double_room_price_cents,

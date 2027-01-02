@@ -1,0 +1,4 @@
+<% expected_refunds_cents = product.expected_adjustment_refunds_cents %>
+<% if expected_refunds_cents.positive? %>
+  <p><strong>Expected refunds from adjustments:</strong> <%= Settlement.format_cents(expected_refunds_cents) %></p>
+<% end %>
